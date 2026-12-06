@@ -27,11 +27,10 @@ async def test_connectivity_diagnostic(
     entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{RAOP_ID}_connectivity")
     assert entity_id is not None
     assert registry.async_get(entity_id).entity_category is EntityCategory.DIAGNOSTIC
-    assert hass.states.get(entity_id).state == STATE_UNKNOWN
+    assert hass.states.get(entity_id).state == STATE_ON
+    mock_reachable.assert_called_once()
 
     device = loaded_entry.runtime_data
-    await device.async_check_reachability()
-    assert hass.states.get(entity_id).state == STATE_ON
     mock_reachable.return_value = False
     for _ in range(3):
         await device.async_check_reachability()
@@ -42,8 +41,28 @@ async def test_connectivity_diagnostic(
 
     address_id = registry.async_get_entity_id("sensor", DOMAIN, f"{RAOP_ID}_address")
     assert address_id is not None
-    assert registry.async_get(address_id).disabled_by is not None
-    assert hass.states.get(address_id) is None
+    assert registry.async_get(address_id).disabled_by is None
+    assert hass.states.get(address_id).state == TREE_HOST
+
+
+async def test_startup_with_offline_tree(
+    hass: HomeAssistant, entry: MockConfigEntry, sims: dict[str, SimTree],
+    mock_reachable: AsyncMock,
+) -> None:
+    """Report a failed initial probe without blocking setup or sending commands."""
+    mock_reachable.return_value = False
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{RAOP_ID}_connectivity")
+    light_id = registry.async_get_entity_id("light", DOMAIN, f"{RAOP_ID}_light")
+    assert hass.states.get(entity_id).state == STATE_OFF
+    assert hass.states.get(light_id).state == STATE_UNKNOWN
+    assert sims[TREE_HOST].udp_log == []
+    mock_reachable.return_value = True
+    await entry.runtime_data.async_check_reachability()
+    assert hass.states.get(entity_id).state == STATE_ON
 
 
 async def test_address_recovery_matches_only_known_tree(

@@ -39,7 +39,7 @@ discovery only matches `WiiMu_AP_`, and manual entry works with any name.
 | `m1transerver_nietech` relays UDP 48899 to `/dev/ttyS1`, 9600 8N1 | Verified |
 | `/system/workdir/live.sh` reads `ApCli*` NVRAM keys (section 2860) at boot | Verified |
 | `nvram_set 2860` values survive a power cycle | Verified |
-| `live.sh` mishandles some SSIDs and passwords because it expands NVRAM values unquoted | Verified (hardware session) |
+| `live.sh` contains unsafe unquoted expansion of saved settings, including the passphrase; the SSID path uses a quoted command string | Source (startup script). The precise persistence behavior for spaces or symbols in SSIDs is **not yet verified on hardware**. |
 | The stock web interface's site survey page is unreliable | Verified |
 | Telnet login is `admin`/`admin` | Source (Ralink/WiiMu SDK default for the administrator account, which the SDK also uses for the shell). Show Tree Connect asks for the login when this fails. |
 | The setup network has no password by default | Assumption (WiiMu SDK default; nothing on the tested tree contradicted it) |

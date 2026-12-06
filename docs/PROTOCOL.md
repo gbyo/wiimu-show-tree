@@ -223,16 +223,16 @@ compared. Passwords are checked but never displayed.
 
 ### The startup script's quoting problem
 
-`live.sh` expands the NVRAM values **unquoted**. A value containing spaces,
-quotes, `$`, backticks, `;`, `*` and similar characters is word-split or
-expanded by the shell at boot. That breaks the configuration, and in the
-worst case runs part of the value as a command. Show Tree Connect handles
-this as follows:
+The startup script `live.sh` expands some saved values, including the
+passphrase, without quotes. This can cause shell word splitting or globbing.
+The SSID path instead builds a quoted command string, so persistence of
+network names containing spaces or symbols still needs hardware testing.
+Show Tree Connect uses conservative compatibility rules:
 
 - **Network names** may contain only letters, digits and `- _ . @ + = : , % ^ /`,
-  must not start with `-`, and must be ASCII and at most 32 bytes. Anything
-  else is refused with an explanation, because no encoding of the SSID
-  survives the script.
+  must not start with `-`, and must be ASCII and at most 32 bytes. Other names
+  are refused until their persistence is verified, not because all have been
+  demonstrated to fail on this firmware.
 - **Passwords** made only of those characters are stored as typed. Any other
   password is converted to the 64-hex-digit WPA2 PMK, computed as
   `PBKDF2-HMAC-SHA1(password, ssid, 4096, 32)`. A 64-hex value in

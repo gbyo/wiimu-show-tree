@@ -8,13 +8,14 @@ Settings travel through three layers on the tree, each with its own hazards:
    let the rest run as a new command, so control characters are refused.
 2. ``iwpriv``/the Ralink driver. The driver profile parser splits values on
    ``;`` (rt2860v2 ``cmm_profile.c``), so ``;`` is refused.
-3. The tree's startup script, ``/system/workdir/live.sh``, which re-applies the
-   saved settings at boot by expanding ``nvram_get 2860 ...`` *without quotes*
-   (verified unsafe on the tested firmware). The shell then splits values on
-   whitespace and expands glob characters, so a network name like ``My Wi-Fi``
-   works during setup but silently breaks after the next power cut.
+3. The tree's startup script, ``/system/workdir/live.sh``, re-applies saved
+   settings with unsafe unquoted expansion in some paths, including the
+   passphrase. The SSID is passed through a separately quoted command string;
+   persistence for names containing whitespace or symbols is not yet
+   established on hardware.
 
-Network names must therefore use a conservative character set. Passwords
+Network names use a conservative compatibility character set until that
+persistence is verified. Passwords
 avoid the problem entirely when needed: the Ralink driver accepts a
 64-character key as a raw pre-shared key (PMK) instead of a passphrase
 (rt2860v2 ``cmm_cfg.c`` ``RT_CfgSetWPAPSKKey``), and the PMK is pure hex.
@@ -66,24 +67,25 @@ def check_ssid(ssid: str) -> None:
     except UnicodeEncodeError:
         raise ValidationError(
             "ssid_non_ascii",
-            "This tree can only join networks whose names use plain English letters, "
-            "numbers and - _ . characters.",
+            "Show Tree Connect currently supports ASCII network names. "
+            "Use a network with a simpler name.",
         ) from None
     if len(encoded) > 32:
         raise ValidationError("ssid_too_long", "Wi-Fi network names are at most 32 characters.")
     if any(ch.isspace() for ch in ssid):
         raise ValidationError(
             "ssid_space",
-            "This tree's firmware cannot remember network names that contain spaces. "
-            "It would connect now but lose the connection after the next power cut. "
+            "Show Tree Connect does not configure network names containing spaces yet. "
+            "Their persistence after a power cut has not been verified. "
             "Use a network whose name has no spaces, such as a separate IoT or guest network.",
         )
     if bad := sorted(set(ssid) - SAFE_CHARS):
         raise ValidationError(
             "ssid_symbol",
-            "This tree's firmware cannot remember network names containing "
+            "Show Tree Connect does not configure network names containing "
             + " ".join(bad)
-            + ". Use a network whose name has only letters, numbers and - _ . characters.",
+            + ". Persistence has not been verified for these characters. "
+            "Use a network whose name has only letters, numbers and - _ . characters.",
         )
     if ssid.startswith("-"):
         raise ValidationError("ssid_symbol", "Network names starting with - are not supported.")

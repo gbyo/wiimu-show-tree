@@ -8,7 +8,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wiimu_tree.const import DOMAIN
 from custom_components.wiimu_tree.discovery import RaopIdentity
-from custom_components.wiimu_tree.recovery import REPAIR_AFTER, RecoveryMonitor, issue_id
+from custom_components.wiimu_tree.recovery import (
+    REDISCOVER_EVERY,
+    REPAIR_AFTER,
+    RecoveryMonitor,
+    issue_id,
+)
 from custom_components.wiimu_tree.repairs import ReconnectTreeFlow
 from homeassistant.const import CONF_HOST, STATE_OFF, STATE_ON, STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant
@@ -65,6 +70,27 @@ async def test_startup_with_offline_tree(
     assert hass.states.get(entity_id).state == STATE_ON
 
 
+async def test_tcp_reachability_does_not_override_discovery_conflict(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_recovery_discovery: AsyncMock
+) -> None:
+    """A conflicting device is not reported connected just because TCP opens."""
+    device = loaded_entry.runtime_data
+    mock_recovery_discovery.return_value = [
+        (TREE_HOST, RaopIdentity(RAOP_ID_2, "WiiMu_AP_9F9F", "WiiMu_AP_9F9F"))
+    ]
+    for _ in range(REDISCOVER_EVERY + 2):
+        await device.async_check_reachability()
+    assert device.connectivity is False
+    assert device.available is False
+    assert loaded_entry.data[CONF_HOST] == TREE_HOST
+
+    mock_recovery_discovery.return_value = []
+    for _ in range(REDISCOVER_EVERY):
+        await device.async_check_reachability()
+    assert device.connectivity is True
+    assert device.available is True
+
+
 async def test_address_recovery_matches_only_known_tree(
     hass: HomeAssistant, entry: MockConfigEntry, mock_recovery_discovery: AsyncMock
 ) -> None:
@@ -83,6 +109,58 @@ async def test_address_recovery_matches_only_known_tree(
         ]
         await monitor.after_probe(False, 5)
         assert entry.data[CONF_HOST] == TREE_HOST_2
+
+
+async def test_periodic_recovery_reconciles_swapped_addresses(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_recovery_discovery: AsyncMock
+) -> None:
+    """Verify both moves before applying either; never issue a lighting command."""
+    entry.add_to_hass(hass)
+    other = MockConfigEntry(domain=DOMAIN, unique_id=RAOP_ID_2, data={CONF_HOST: TREE_HOST_2})
+    other.add_to_hass(hass)
+    monitor = RecoveryMonitor(hass, entry)
+    mock_recovery_discovery.return_value = [
+        (TREE_HOST_2, RaopIdentity(RAOP_ID, "WiiMu_AP_1A2B", "WiiMu_AP_1A2B")),
+        (TREE_HOST, RaopIdentity(RAOP_ID_2, "WiiMu_AP_9F9F", "WiiMu_AP_9F9F")),
+    ]
+    with patch(
+        "custom_components.wiimu_tree.recovery.async_tcp_reachable",
+        AsyncMock(side_effect=[True, False, True, True]),
+    ):
+        await monitor.after_probe(False, 3)
+        assert entry.data[CONF_HOST] == TREE_HOST
+        assert other.data[CONF_HOST] == TREE_HOST_2
+        await monitor.after_probe(False, 5)
+    assert entry.data[CONF_HOST] == TREE_HOST_2
+    assert other.data[CONF_HOST] == TREE_HOST
+    assert entry.unique_id == RAOP_ID
+    assert other.unique_id == RAOP_ID_2
+
+
+async def test_hostname_reachability_uses_actual_peer(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_reachable: AsyncMock,
+    mock_recovery_discovery: AsyncMock,
+) -> None:
+    """A reachable hostname remains configured when mDNS reports its IP."""
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={CONF_HOST: "tree.lan"})
+
+    async def reachable(host, port, *, on_peer=None):
+        assert host == "tree.lan"
+        if on_peer is not None:
+            on_peer(TREE_HOST)
+        return True
+
+    mock_reachable.side_effect = reachable
+    mock_recovery_discovery.return_value = [
+        (TREE_HOST, RaopIdentity(RAOP_ID, "WiiMu_AP_1A2B", "WiiMu_AP_1A2B"))
+    ]
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for _ in range(REDISCOVER_EVERY * 2):
+        assert await entry.runtime_data.async_check_reachability()
+    assert entry.runtime_data.connectivity is True
+    assert entry.data[CONF_HOST] == "tree.lan"
 
 
 async def test_repair_only_after_sustained_outage(

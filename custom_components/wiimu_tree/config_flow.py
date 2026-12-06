@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_REAPPLY_EFFECT,
     DOMAIN,
     SETUP_APP_URL,
+    WEB_PORT,
 )
 from .discovery import (
     RaopIdentity,
@@ -40,7 +41,9 @@ from .protocol import (
     TreeConnectionError,
     TreeError,
     TreeProtocolError,
+    async_tcp_reachable,
 )
+from .recovery import async_reconcile_address
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,8 +71,8 @@ def normalize_host(value: str) -> str | None:
 async def async_test_tree(host: str) -> str | None:
     """Turn the lights on and require an acknowledgement.
 
-    The only positive fingerprint for a Show Tree is an ``OK`` reply to a
-    lighting command on UDP 48899, so this is done only when the user asks.
+    An ``OK`` reply confirms only that a device acknowledged the datagram.
+    The user must visually confirm that the intended tree responds.
     Returns an error key, or ``None`` on success.
     """
     client = TreeClient(host)
@@ -208,19 +211,22 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors[CONF_HOST] = "invalid_host"
             else:
                 self._async_abort_entries_match({CONF_HOST: host})
+                identity = await async_lookup_raop_identity(self.hass, host)
+                if identity is not None and any(
+                    entry.unique_id == identity.device_id
+                    for entry in self._async_current_entries(include_ignore=True)
+                ):
+                    return self.async_abort(reason="already_configured")
                 if user_input.get(CONF_TEST_LIGHTS, True) and (
                     error := await async_test_tree(host)
                 ):
                     errors["base"] = error
                 else:
-                    identity = await async_lookup_raop_identity(self.hass, host)
                     if identity is not None:
                         await self.async_set_unique_id(
                             identity.device_id, raise_on_progress=False
                         )
-                        self._abort_if_unique_id_configured(
-                            updates={CONF_HOST: host}
-                        )
+                        self._abort_if_unique_id_configured()
                     return self._async_create(host, identity)
 
         return self.async_show_form(
@@ -252,6 +258,28 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="not_ipv4")
 
         await self.async_set_unique_id(identity.device_id)
+        entries = self._async_current_entries(include_ignore=False)
+        existing = next(
+            (entry for entry in entries if entry.unique_id == identity.device_id),
+            None,
+        )
+        if existing is not None:
+            saved_host = existing.data[CONF_HOST]
+            if not usable_ipv4(saved_host):
+                peers: list[str] = []
+                if await async_tcp_reachable(
+                    saved_host, WEB_PORT, on_peer=peers.append
+                ) and host in peers:
+                    return self.async_abort(reason="already_configured")
+            if any(
+                entry.data.get(CONF_HOST) == host and entry.entry_id != existing.entry_id
+                for entry in entries
+            ):
+                # A single announcement is not enough to overwrite another
+                # tree's address. Verify the complete move chain first.
+                candidates = await async_discover_trees(self.hass)
+                await async_reconcile_address(self.hass, existing, host, candidates)
+                return self.async_abort(reason="already_configured")
         # Follows a tree whose DHCP address changed.
         self._abort_if_unique_id_configured(updates={CONF_HOST: host})
 
@@ -279,6 +307,13 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._async_abort_entries_match({CONF_HOST: self._host})
             self._abort_if_unique_id_configured()
+            current_identity = await async_lookup_raop_identity(self.hass, self._host)
+            if (
+                current_identity is not None
+                and self._identity is not None
+                and current_identity.device_id != self._identity.device_id
+            ):
+                return self.async_abort(reason="different_device")
             if user_input.get(CONF_TEST_LIGHTS, True) and (
                 error := await async_test_tree(self._host)
             ):
@@ -316,23 +351,30 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
                 if other.entry_id != entry.entry_id
             ):
                 errors[CONF_HOST] = "host_in_use"
-            elif user_input.get(CONF_TEST_LIGHTS, True) and (
-                error := await async_test_tree(host)
-            ):
-                errors["base"] = error
             else:
                 identity = await async_lookup_raop_identity(self.hass, host)
-                if identity is not None and entry.unique_id is not None:
-                    await self.async_set_unique_id(identity.device_id)
-                    self._abort_if_unique_id_mismatch(reason="different_device")
-                data = {**entry.data, CONF_HOST: host}
-                if identity is not None:
-                    data[CONF_RAOP_NAME] = identity.friendly_name
-                if identity is not None and entry.unique_id is None:
-                    return self.async_update_reload_and_abort(
-                        entry, data=data, unique_id=identity.device_id
+                if identity is not None and (
+                    entry.unique_id not in (None, identity.device_id)
+                    or any(
+                        other.entry_id != entry.entry_id
+                        and other.unique_id == identity.device_id
+                        for other in self._async_current_entries(include_ignore=True)
                     )
-                return self.async_update_reload_and_abort(entry, data=data)
+                ):
+                    return self.async_abort(reason="different_device")
+                if user_input.get(CONF_TEST_LIGHTS, True) and (
+                    error := await async_test_tree(host)
+                ):
+                    errors["base"] = error
+                else:
+                    data = {**entry.data, CONF_HOST: host}
+                    if identity is not None:
+                        data[CONF_RAOP_NAME] = identity.friendly_name
+                    if identity is not None and entry.unique_id is None:
+                        return self.async_update_reload_and_abort(
+                            entry, data=data, unique_id=identity.device_id
+                        )
+                    return self.async_update_reload_and_abort(entry, data=data)
 
         return self.async_show_form(
             step_id="reconfigure",

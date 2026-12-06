@@ -35,7 +35,12 @@ so the lighting test is intentional.
 
 The module takes time to reconnect after power loss. The integration uses a
 TCP connect/close on the stock web port once per minute, not a state query.
-After three misses the light and effect selector become unavailable.
+A successful TCP connection is a reachability hint, not proof of the device's
+identity. For a tree with a known RAOP identifier, every fifth successful TCP
+probe also checks for conflicting mDNS advertisements. When no relevant
+advertisement is visible, the TCP check remains the fallback, including on
+networks that block mDNS. After three consecutive failed checks the light and
+effect selector become unavailable.
 The recovery monitor periodically searches for the existing stable RAOP ID
 and verifies the candidate address is reachable. It does not sweep the
 subnet or select a different ID. An address change reloads the same entry

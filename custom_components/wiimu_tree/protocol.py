@@ -19,6 +19,7 @@ command from being mistaken for the acknowledgement of the next one.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, field
 import logging
@@ -72,7 +73,7 @@ class _AckProtocol(asyncio.DatagramProtocol):
 
     def __init__(self) -> None:
         self.ack = asyncio.Event()
-        self.unexpected: list[bytes] = []
+        self.unexpected_length: int | None = None
         self.error: Exception | None = None
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
@@ -81,7 +82,7 @@ class _AckProtocol(asyncio.DatagramProtocol):
         if is_ack(data):
             self.ack.set()
         else:
-            self.unexpected.append(data[:64])
+            self.unexpected_length = len(data)
 
     def error_received(self, exc: Exception) -> None:
         # ICMP port/host unreachable on a connected UDP socket.
@@ -101,7 +102,7 @@ class CommandStats:
     connection_errors: int = 0
     last_ack_latency_ms: float | None = None
     last_error: str | None = None
-    unexpected_replies: list[str] = field(default_factory=list)
+    unexpected_reply_lengths: list[int] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         """Return a JSON-friendly copy."""
@@ -114,7 +115,7 @@ class CommandStats:
             "connection_errors": self.connection_errors,
             "last_ack_latency_ms": self.last_ack_latency_ms,
             "last_error": self.last_error,
-            "unexpected_replies": list(self.unexpected_replies),
+            "unexpected_reply_lengths": list(self.unexpected_reply_lengths),
         }
 
 
@@ -205,14 +206,14 @@ class TreeClient:
         finally:
             transport.close()
 
-        if protocol.unexpected:
+        if protocol.unexpected_length is not None:
             self.stats.protocol_errors += 1
             self.stats.last_error = "unexpected_reply"
-            sample = protocol.unexpected[-1]
-            self.stats.unexpected_replies = (
-                [*self.stats.unexpected_replies, repr(sample)]
+            length = protocol.unexpected_length
+            self.stats.unexpected_reply_lengths = (
+                [*self.stats.unexpected_reply_lengths, length]
             )[-5:]
-            raise TreeProtocolError(f"Unexpected reply from the tree: {sample!r}")
+            raise TreeProtocolError(f"Unexpected reply from the tree ({length} bytes)")
         self.stats.timeouts += 1
         self.stats.last_error = "timeout"
         raise TreeTimeoutError(
@@ -232,7 +233,10 @@ class TreeClient:
         await self.async_send(choice_command(number))
 
 
-async def async_tcp_reachable(host: str, port: int, connect_seconds: float = 3.0) -> bool:
+async def async_tcp_reachable(
+    host: str, port: int, connect_seconds: float = 3.0,
+    *, on_peer: Callable[[str], None] | None = None,
+) -> bool:
     """Return True if a TCP connection to ``host:port`` opens.
 
     The connection is closed immediately without sending any data, so it
@@ -244,7 +248,10 @@ async def async_tcp_reachable(host: str, port: int, connect_seconds: float = 3.0
         )
     except (OSError, TimeoutError):
         return False
+    peer = writer.get_extra_info("peername")
     writer.close()
+    if on_peer is not None and peer:
+        on_peer(peer[0])
     with contextlib.suppress(OSError, TimeoutError):
         await asyncio.wait_for(writer.wait_closed(), 1)
     return True

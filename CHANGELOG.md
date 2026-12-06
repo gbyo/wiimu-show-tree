@@ -7,12 +7,21 @@ Connect share one version number.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-05
+
+### Fixed
+
 - Keep unexpected UDP reply contents out of diagnostics and exceptions.
-- Preserve shared device identifiers and existing registry entries during ID migration.
-- Reject conflicting device identities before sending setup or reconfiguration commands.
-- Cross-check positive TCP reachability against known mDNS identities periodically,
-  retaining TCP-only operation when discovery is unavailable.
-- Clarify Marketplace installation, HomeKit effects and unverified SSID restrictions.
+- Preserve shared device identifiers and existing registry entries during ID
+  migration, including compatibility with newer Home Assistant registry APIs.
+- Check device identities before setup and reconfiguration lighting tests.
+- Recover verified DHCP address swaps without changing entity IDs or sending
+  lighting commands.
+- Cross-check TCP reachability against known mDNS identities periodically,
+  preserving working hostnames and retaining TCP-only operation when
+  discovery is unavailable.
+- Clarify Marketplace installation, HomeKit effects and unverified SSID
+  persistence restrictions.
 
 ## [1.1.0] - 2026-12-05
 

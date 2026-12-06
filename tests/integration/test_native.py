@@ -8,7 +8,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wiimu_tree.const import DOMAIN
 from custom_components.wiimu_tree.discovery import RaopIdentity
-from custom_components.wiimu_tree.recovery import REDISCOVER_EVERY, REPAIR_AFTER, RecoveryMonitor, issue_id
+from custom_components.wiimu_tree.recovery import (
+    REDISCOVER_EVERY,
+    REPAIR_AFTER,
+    RecoveryMonitor,
+    issue_id,
+)
 from custom_components.wiimu_tree.repairs import ReconnectTreeFlow
 from homeassistant.const import CONF_HOST, STATE_OFF, STATE_ON, STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant

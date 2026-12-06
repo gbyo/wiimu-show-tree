@@ -343,12 +343,20 @@ async def test_identifier_migration(hass: HomeAssistant, sims: dict[str, SimTree
     assert entity_id
     registry = dr.async_get(hass)
     device = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
-    other = MockConfigEntry(domain="other_test", title="Shared device")
-    other.add_to_hass(hass)
-    registry.async_get_or_create(
-        config_entry_id=other.entry_id,
-        identifiers={(DOMAIN, entry.entry_id), ("other_test", "shared")},
+    # Newer HA versions no longer merge registry records across entries.
+    # Always seed the unrelated identifier on the actual record under test.
+    registry.async_update_device(
+        device.id, merge_identifiers={("other_test", "shared")}
     )
+    other = None
+    if not hasattr(registry, "async_get_devices"):
+        # Legacy HA supports shared ownership of the same record.
+        other = MockConfigEntry(domain="other_test", title="Shared device")
+        other.add_to_hass(hass)
+        registry.async_get_or_create(
+            config_entry_id=other.entry_id,
+            identifiers={(DOMAIN, entry.entry_id), ("other_test", "shared")},
+        )
 
     hass.config_entries.async_update_entry(entry, unique_id=RAOP_ID)
     await hass.config_entries.async_reload(entry.entry_id)
@@ -358,7 +366,8 @@ async def test_identifier_migration(hass: HomeAssistant, sims: dict[str, SimTree
     assert len(devices) == 1
     assert devices[0].id == device.id
     assert devices[0].identifiers == {(DOMAIN, RAOP_ID), ("other_test", "shared")}
-    assert other.entry_id in devices[0].config_entries
+    if other is not None:
+        assert other.entry_id in devices[0].config_entries
 
 
 async def test_identifier_collision_keeps_existing_entity(

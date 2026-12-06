@@ -59,6 +59,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: TreeConfigEntry) -> bool
     # reachability check rather than by failing setup, because the module
     # can take over a minute to rejoin Wi-Fi after a power cut.
     entry.runtime_data = device
+    # Seed connectivity before publishing entities; this bounded TCP check
+    # does not switch the lights on or prevent setup when the tree is offline.
+    if device.check_reachability:
+        await device.async_check_reachability()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     device.async_start()
     entry.async_on_unload(device.async_stop)

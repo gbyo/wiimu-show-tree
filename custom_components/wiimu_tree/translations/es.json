@@ -156,12 +156,11 @@
   "issues": {
     "unreachable": {
       "title": "{name} no está accesible",
-      "description": "Home Assistant no ha podido acceder a {name} durante al menos 24 horas. Comprueba que el árbol esté enchufado y conectado a Wi-Fi. Si lo has guardado hasta la próxima temporada, desactiva la entrada de integración hasta que lo necesites.",
       "fix_flow": {
         "step": {
           "address": {
             "title": "Reconectar el Show Tree",
-            "description": "Introduce la dirección del árbol. Al enviar este formulario se encenderán las luces para confirmar la conexión.",
+            "description": "Home Assistant no ha podido acceder a el árbol durante al menos 24 horas. Comprueba que el árbol esté enchufado y conectado a Wi-Fi. Si lo has guardado hasta la próxima temporada, desactiva la entrada de integración hasta que lo necesites.\n\nIntroduce la dirección del árbol. Al enviar este formulario se encenderán las luces para confirmar la conexión.",
             "data": {
               "host": "Dirección IP o nombre de host"
             }

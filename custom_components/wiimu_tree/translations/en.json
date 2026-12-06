@@ -156,12 +156,11 @@
   "issues": {
     "unreachable": {
       "title": "{name} is unreachable",
-      "description": "Home Assistant has been unable to reach {name} for at least 24 hours. Make sure the tree is plugged in and connected to Wi-Fi. If you have unplugged it for the season, disable the integration entry until you need it again.",
       "fix_flow": {
         "step": {
           "address": {
             "title": "Reconnect your Show Tree",
-            "description": "Enter the address of your tree. Submitting this form will turn the lights on to confirm the connection.",
+            "description": "Home Assistant has been unable to reach the tree for at least 24 hours. Make sure the tree is plugged in and connected to Wi-Fi. If you have unplugged it for the season, disable the integration entry until you need it again.\n\nEnter the address of your tree. Submitting this form will turn the lights on to confirm the connection.",
             "data": {
               "host": "IP address or host name"
             }

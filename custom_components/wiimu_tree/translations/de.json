@@ -156,12 +156,11 @@
   "issues": {
     "unreachable": {
       "title": "{name} ist nicht erreichbar",
-      "description": "Home Assistant konnte {name} seit mindestens 24 Stunden nicht erreichen. Prüfe, ob der Baum angeschlossen und mit dem WLAN verbunden ist. Wenn du ihn für die Saison eingelagert hast, deaktiviere den Integrationseintrag, bis du ihn wieder benötigst.",
       "fix_flow": {
         "step": {
           "address": {
             "title": "Show Tree erneut verbinden",
-            "description": "Gib die Adresse des Baums ein. Beim Absenden dieses Formulars wird die Beleuchtung zur Bestätigung eingeschaltet.",
+            "description": "Home Assistant konnte den Baum seit mindestens 24 Stunden nicht erreichen. Prüfe, ob der Baum angeschlossen und mit dem WLAN verbunden ist. Wenn du ihn für die Saison eingelagert hast, deaktiviere den Integrationseintrag, bis du ihn wieder benötigst.\n\nGib die Adresse des Baums ein. Beim Absenden dieses Formulars wird die Beleuchtung zur Bestätigung eingeschaltet.",
             "data": {
               "host": "IP-Adresse oder Hostname"
             }

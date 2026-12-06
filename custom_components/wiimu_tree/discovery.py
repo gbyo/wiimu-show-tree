@@ -83,23 +83,14 @@ def usable_ipv4(address: str) -> bool:
     )
 
 
-async def async_lookup_raop_identity(
-    hass: HomeAssistant, host: str, browse_seconds: float = 3.0
-) -> RaopIdentity | None:
-    """Look for a WiiMu RAOP advertisement from ``host`` on the local network.
+async def async_discover_trees(
+    hass: HomeAssistant, browse_seconds: float = 3.0
+) -> list[tuple[str, RaopIdentity]]:
+    """Find candidate WiiMu devices without sending lighting commands.
 
-    Used for trees added by IP address, so they get the same stable
-    identifier as discovered trees. Returns ``None`` if nothing matches,
-    which is normal when mDNS does not cross VLANs.
+    Resolve matching advertisements concurrently to keep setup responsive.
+    Return all usable IPv4 addresses so manual setup can also match identity.
     """
-    if not usable_ipv4(host):
-        return None
-    try:
-        aiozc = await zeroconf.async_get_async_instance(hass)
-    except Exception:
-        _LOGGER.debug("Zeroconf is not available for identity lookup")
-        return None
-
     from zeroconf import ServiceStateChange
     from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo
 
@@ -108,24 +99,54 @@ async def async_lookup_raop_identity(
     def _on_change(
         zeroconf: object, service_type: str, name: str, state_change: ServiceStateChange
     ) -> None:
-        if state_change is not ServiceStateChange.Removed:
-            names.add(name)
+        if state_change is ServiceStateChange.Removed:
+            names.discard(name)
+        else:
+            identity = parse_raop_name(name)
+            if identity is not None and identity.is_wiimu:
+                names.add(name)
 
-    browser = AsyncServiceBrowser(
-        aiozc.zeroconf, [RAOP_TYPE], handlers=[_on_change]
-    )
     try:
-        await asyncio.sleep(browse_seconds)
-    finally:
-        await browser.async_cancel()
+        aiozc = await zeroconf.async_get_async_instance(hass)
+        browser = AsyncServiceBrowser(
+            aiozc.zeroconf, [RAOP_TYPE], handlers=[_on_change]
+        )
+        try:
+            await asyncio.sleep(browse_seconds)
+        finally:
+            await browser.async_cancel()
+    except Exception:
+        _LOGGER.debug("Unable to browse for Show Trees", exc_info=True)
+        return []
 
-    for name in sorted(names):
+    async def _resolve(name: str) -> list[tuple[str, RaopIdentity]]:
         identity = parse_raop_name(name)
         if identity is None or not identity.is_wiimu:
-            continue
-        info = AsyncServiceInfo(RAOP_TYPE, name)
-        if not await info.async_request(aiozc.zeroconf, 1500):
-            continue
-        if host in info.parsed_addresses():
+            return []
+        try:
+            info = AsyncServiceInfo(RAOP_TYPE, name)
+            if not await info.async_request(aiozc.zeroconf, 1500):
+                return []
+            return [
+                (host, identity)
+                for host in sorted(set(info.parsed_addresses()))
+                if usable_ipv4(host)
+            ]
+        except Exception:
+            _LOGGER.debug("Unable to resolve a WiiMu advertisement", exc_info=True)
+            return []
+
+    results = await asyncio.gather(*(_resolve(name) for name in sorted(names)))
+    return [candidate for addresses in results for candidate in addresses]
+
+
+async def async_lookup_raop_identity(
+    hass: HomeAssistant, host: str, browse_seconds: float = 3.0
+) -> RaopIdentity | None:
+    """Match a manually entered IPv4 address to a stable RAOP identity."""
+    if not usable_ipv4(host):
+        return None
+    for address, identity in await async_discover_trees(hass, browse_seconds):
+        if host == address:
             return identity
     return None

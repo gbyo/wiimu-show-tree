@@ -1,0 +1,123 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add a Show Tree",
+        "description": "Enter the address of a Holiday Living Show Tree that is already on your Wi-Fi network. If it is not on your network yet, run the [Show Tree Connect]({setup_url}) setup app first.\n\nTip: reserve this address in your router so it does not change.",
+        "data": {
+          "host": "IP address or host name",
+          "test_lights": "Turn the tree's lights on to confirm the connection"
+        },
+        "data_description": {
+          "host": "For example 192.168.1.50. Show Tree Connect shows this address when it finishes.",
+          "test_lights": "Recommended. The tree has no way to report its state, so turning the lights on is the only way to confirm it is a Show Tree."
+        }
+      },
+      "discovery_confirm": {
+        "title": "Is this your Show Tree?",
+        "description": "Home Assistant found a WiiMu-based device named **{name}** at {host}.\n\nWiiMu modules were also used in ordinary speakers. Only continue if this is a Holiday Living Show Tree.",
+        "data": {
+          "test_lights": "Turn the tree's lights on to confirm"
+        },
+        "data_description": {
+          "test_lights": "If the lights come on, this is your tree. Turn this off to add it without sending any command."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the tree's address",
+        "description": "Use this if the tree's IP address changed.",
+        "data": {
+          "host": "IP address or host name",
+          "test_lights": "Turn the tree's lights on to confirm the connection"
+        },
+        "data_description": {
+          "host": "The tree's new address on your network."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a valid IPv4 address or host name.",
+      "host_in_use": "Another tree already uses this address.",
+      "cannot_connect": "Could not reach that address. Check that the tree is plugged in and on the same network as Home Assistant.",
+      "no_acknowledgement": "The address did not answer like a Show Tree. Check the address, make sure the tree is plugged in, and wait a minute after power-up before trying again.",
+      "unexpected_reply": "A device answered, but not with the reply a Show Tree sends. This may not be a Show Tree."
+    },
+    "abort": {
+      "already_configured": "This tree is already set up.",
+      "reconfigure_successful": "The tree's address was updated.",
+      "different_device": "That address belongs to a different tree. To add another tree, use Add device instead.",
+      "not_wiimu_device": "This device is not a WiiMu module.",
+      "not_ipv4": "The device did not report an IPv4 address."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Show Tree options",
+        "data": {
+          "reapply_effect": "Restore the last effect when turning on",
+          "check_reachability": "Check every minute whether the tree is reachable"
+        },
+        "data_description": {
+          "reapply_effect": "Sends the last chosen effect again after turning the lights on, so the effect shown in Home Assistant matches the tree. Turn this off if you prefer to keep whatever the remote last selected.",
+          "check_reachability": "Opens and closes a connection to the tree's web port without changing the lights. Marks the tree unavailable when it stops answering."
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "tree": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "music_reactive": "1 · Music reactive",
+              "automatic_cycle": "2 · Automatic cycle",
+              "white_steady_color_cascade": "3 · Steady white, cascading colors",
+              "white_steady_color_fade": "4 · Steady white, fading colors",
+              "white_fade_color_steady": "5 · Fading white, steady colors",
+              "white_and_color_steady": "6 · Steady white and colors",
+              "warm_white": "7 · Steady warm white",
+              "multicolor": "8 · Steady multicolor",
+              "white_steady_color_twinkle": "9 · Steady white, twinkling colors",
+              "white_twinkle_color_steady": "10 · Twinkling white, steady colors",
+              "white_steady_color_random_twinkle": "11 · Steady white, random color twinkle",
+              "fade": "12 · Fade"
+            }
+          }
+        }
+      }
+    },
+    "select": {
+      "effect": {
+        "name": "Effect",
+        "state": {
+          "music_reactive": "1 · Music reactive",
+          "automatic_cycle": "2 · Automatic cycle",
+          "white_steady_color_cascade": "3 · Steady white, cascading colors",
+          "white_steady_color_fade": "4 · Steady white, fading colors",
+          "white_fade_color_steady": "5 · Fading white, steady colors",
+          "white_and_color_steady": "6 · Steady white and colors",
+          "warm_white": "7 · Steady warm white",
+          "multicolor": "8 · Steady multicolor",
+          "white_steady_color_twinkle": "9 · Steady white, twinkling colors",
+          "white_twinkle_color_steady": "10 · Twinkling white, steady colors",
+          "white_steady_color_random_twinkle": "11 · Steady white, random color twinkle",
+          "fade": "12 · Fade"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_acknowledgement": {
+      "message": "The tree did not confirm the command. It may be off, still starting up, or out of Wi-Fi range. Its on/off state is now unknown."
+    },
+    "connection_failed": {
+      "message": "Could not reach the tree. Check that it is plugged in and that its address has not changed."
+    },
+    "unexpected_reply": {
+      "message": "The tree sent an unexpected reply. Its on/off state is now unknown."
+    }
+  }
+}

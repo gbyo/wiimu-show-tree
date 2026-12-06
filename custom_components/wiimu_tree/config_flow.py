@@ -1,0 +1,296 @@
+"""Config flow for the WiiMu Show Tree integration."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+
+from .const import (
+    CONF_CHECK_REACHABILITY,
+    CONF_RAOP_NAME,
+    CONF_REAPPLY_EFFECT,
+    DEFAULT_CHECK_REACHABILITY,
+    DEFAULT_REAPPLY_EFFECT,
+    DOMAIN,
+    SETUP_APP_URL,
+)
+from .discovery import (
+    RaopIdentity,
+    async_lookup_raop_identity,
+    parse_raop_name,
+    usable_ipv4,
+)
+from .protocol import (
+    TreeClient,
+    TreeConnectionError,
+    TreeError,
+    TreeProtocolError,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+CONF_TEST_LIGHTS = "test_lights"
+DEFAULT_TITLE = "Show Tree"
+
+_HOSTNAME = re.compile(
+    r"^(?=.{1,253}$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*\.?$"
+)
+
+
+def normalize_host(value: str) -> str | None:
+    """Return a cleaned IPv4 address or host name, or None if invalid."""
+    host = value.strip()
+    if usable_ipv4(host):
+        return host
+    # Reject anything that looks like a dotted quad but is not usable.
+    if re.fullmatch(r"[0-9.]+", host):
+        return None
+    if _HOSTNAME.match(host):
+        return host.rstrip(".").lower()
+    return None
+
+
+async def async_test_tree(host: str) -> str | None:
+    """Turn the lights on and require an acknowledgement.
+
+    The only positive fingerprint for a Show Tree is an ``OK`` reply to a
+    lighting command on UDP 48899, so this is done only when the user asks.
+    Returns an error key, or ``None`` on success.
+    """
+    client = TreeClient(host)
+    try:
+        await client.async_turn_on()
+    except TreeProtocolError:
+        return "unexpected_reply"
+    except TreeConnectionError:
+        return "cannot_connect"
+    except TreeError:
+        return "no_acknowledgement"
+    return None
+
+
+def _title(identity: RaopIdentity | None) -> str:
+    if identity and identity.wiimu_ssid:
+        return f"{DEFAULT_TITLE} ({identity.wiimu_ssid})"
+    return DEFAULT_TITLE
+
+
+class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle setup of a Show Tree."""
+
+    VERSION = 1
+    MINOR_VERSION = 1
+
+    def __init__(self) -> None:
+        """Initialize."""
+        self._host: str | None = None
+        self._identity: RaopIdentity | None = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow."""
+        return TreeOptionsFlow()
+
+    # -- manual ----------------------------------------------------------
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a tree by address."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = normalize_host(user_input[CONF_HOST])
+            if host is None:
+                errors[CONF_HOST] = "invalid_host"
+            else:
+                self._async_abort_entries_match({CONF_HOST: host})
+                if user_input.get(CONF_TEST_LIGHTS, True) and (
+                    error := await async_test_tree(host)
+                ):
+                    errors["base"] = error
+                else:
+                    identity = await async_lookup_raop_identity(self.hass, host)
+                    if identity is not None:
+                        await self.async_set_unique_id(identity.device_id)
+                        self._abort_if_unique_id_configured(
+                            updates={CONF_HOST: host}
+                        )
+                    return self._async_create(host, identity)
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_HOST): str,
+                        vol.Required(CONF_TEST_LIGHTS, default=True): bool,
+                    }
+                ),
+                user_input,
+            ),
+            errors=errors,
+            description_placeholders={"setup_url": SETUP_APP_URL},
+        )
+
+    # -- discovery -------------------------------------------------------
+
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> ConfigFlowResult:
+        """Handle a WiiMu AirPlay advertisement."""
+        identity = parse_raop_name(discovery_info.name)
+        host = str(discovery_info.ip_address)
+        if identity is None or not identity.is_wiimu:
+            return self.async_abort(reason="not_wiimu_device")
+        if not usable_ipv4(host):
+            return self.async_abort(reason="not_ipv4")
+
+        await self.async_set_unique_id(identity.device_id)
+        # Follows a tree whose DHCP address changed.
+        self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+
+        # A tree added by address before it was discovered: adopt the stable
+        # identifier instead of offering it again.
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.unique_id is None and entry.data.get(CONF_HOST) == host:
+                self.hass.config_entries.async_update_entry(
+                    entry, unique_id=identity.device_id
+                )
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_abort(reason="already_configured")
+
+        self._host = host
+        self._identity = identity
+        self.context["title_placeholders"] = {"name": _title(identity)}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask the user to confirm that the WiiMu device is a Show Tree."""
+        assert self._host is not None
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input.get(CONF_TEST_LIGHTS, True) and (
+                error := await async_test_tree(self._host)
+            ):
+                errors["base"] = error
+            else:
+                return self._async_create(self._host, self._identity)
+
+        return self.async_show_form(
+            step_id="discovery_confirm",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_TEST_LIGHTS, default=True): bool}
+            ),
+            description_placeholders={
+                "name": self._identity.friendly_name if self._identity else "",
+                "host": self._host,
+            },
+            errors=errors,
+        )
+
+    # -- reconfigure -----------------------------------------------------
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the address of an existing tree."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = normalize_host(user_input[CONF_HOST])
+            if host is None:
+                errors[CONF_HOST] = "invalid_host"
+            elif any(
+                other.data.get(CONF_HOST) == host
+                for other in self._async_current_entries(include_ignore=False)
+                if other.entry_id != entry.entry_id
+            ):
+                errors[CONF_HOST] = "host_in_use"
+            elif user_input.get(CONF_TEST_LIGHTS, True) and (
+                error := await async_test_tree(host)
+            ):
+                errors["base"] = error
+            else:
+                identity = await async_lookup_raop_identity(self.hass, host)
+                if identity is not None and entry.unique_id is not None:
+                    await self.async_set_unique_id(identity.device_id)
+                    self._abort_if_unique_id_mismatch(reason="different_device")
+                data = {**entry.data, CONF_HOST: host}
+                if identity is not None:
+                    data[CONF_RAOP_NAME] = identity.friendly_name
+                if identity is not None and entry.unique_id is None:
+                    return self.async_update_reload_and_abort(
+                        entry, data=data, unique_id=identity.device_id
+                    )
+                return self.async_update_reload_and_abort(entry, data=data)
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_HOST): str,
+                        vol.Required(CONF_TEST_LIGHTS, default=True): bool,
+                    }
+                ),
+                user_input or {CONF_HOST: entry.data[CONF_HOST]},
+            ),
+            errors=errors,
+        )
+
+    # -- helpers ---------------------------------------------------------
+
+    @callback
+    def _async_create(
+        self, host: str, identity: RaopIdentity | None
+    ) -> ConfigFlowResult:
+        data: dict[str, Any] = {CONF_HOST: host}
+        if identity is not None:
+            data[CONF_RAOP_NAME] = identity.friendly_name
+        return self.async_create_entry(title=_title(identity), data=data)
+
+
+class TreeOptionsFlow(OptionsFlow):
+    """Behaviour options."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the options form."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        options = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_REAPPLY_EFFECT,
+                        default=options.get(CONF_REAPPLY_EFFECT, DEFAULT_REAPPLY_EFFECT),
+                    ): bool,
+                    vol.Required(
+                        CONF_CHECK_REACHABILITY,
+                        default=options.get(
+                            CONF_CHECK_REACHABILITY, DEFAULT_CHECK_REACHABILITY
+                        ),
+                    ): bool,
+                }
+            ),
+        )
+

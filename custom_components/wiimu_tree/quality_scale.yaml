@@ -72,7 +72,9 @@ rules:
     comment: One physical tree per config entry.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: done
+  entity-disabled-by-default:
+    status: todo
+    comment: Network address is now enabled by default to make device diagnostics immediately useful. Review against the quality-scale guidance.
   entity-translations: done
   exception-translations: done
   icon-translations: done

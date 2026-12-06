@@ -64,7 +64,7 @@ Restart Home Assistant.
 
 Check **Settings → Devices & services → Discovered**. Discovery uses the module's AirPlay announcement and requires confirmation because the same modules were used in other devices.
 
-If the tree isn't discovered, select **Add integration → WiiMu Show Tree** and enter the address provided by Show Tree Connect.
+If the tree isn't discovered automatically, select **Add integration → WiiMu Show Tree** to search your network. Select your tree and confirm the lighting test. If no device appears, search again or enter the address provided by Show Tree Connect manually.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=wiimu_tree)
 

@@ -3,6 +3,13 @@
     "flow_title": "{name}",
     "step": {
       "user": {
+        "title": "Find a Show Tree",
+        "description": "Found {count} unconfigured WiiMu devices on your network. Select your tree, search again or enter its address manually.\n\nIf your tree is not connected to Wi-Fi, use [Show Tree Connect]({setup_url}) first.",
+        "data": {
+          "device": "Device"
+        }
+      },
+      "manual": {
         "title": "Add a Show Tree",
         "description": "Enter the address of a Holiday Living Show Tree that is already on your Wi-Fi network. If it is not on your network yet, run the [Show Tree Connect]({setup_url}) setup app first.\n\nTip: reserve this address in your router so it does not change.",
         "data": {

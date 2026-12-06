@@ -29,6 +29,7 @@ from .const import (
 )
 from .discovery import (
     RaopIdentity,
+    async_discover_trees,
     async_lookup_raop_identity,
     parse_raop_name,
     usable_ipv4,
@@ -98,6 +99,7 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialize."""
         self._host: str | None = None
         self._identity: RaopIdentity | None = None
+        self._candidates: dict[str, tuple[str, RaopIdentity]] = {}
 
     @staticmethod
     @callback
@@ -105,9 +107,59 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the options flow."""
         return TreeOptionsFlow()
 
-    # -- manual ----------------------------------------------------------
+    # -- user-initiated discovery -----------------------------------------
 
     async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Find trees first; keep manual entry and retry available."""
+        if user_input is not None:
+            choice = user_input["device"]
+            if choice == "manual":
+                return await self.async_step_manual()
+            if choice in self._candidates:
+                host, identity = self._candidates[choice]
+                self._async_abort_entries_match({CONF_HOST: host})
+                await self.async_set_unique_id(
+                    identity.device_id, raise_on_progress=False
+                )
+                self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+                self._host = host
+                self._identity = identity
+                return await self.async_step_discovery_confirm()
+
+        entries = self._async_current_entries(include_ignore=True)
+        configured_ids = {entry.unique_id for entry in entries}
+        configured_hosts = {entry.data.get(CONF_HOST) for entry in entries}
+        self._candidates = {}
+        for host, identity in await async_discover_trees(self.hass):
+            if identity.device_id not in configured_ids and host not in configured_hosts:
+                self._candidates.setdefault(identity.device_id, (host, identity))
+
+        options = {
+            device_id: f"{identity.friendly_name} ({host})"
+            for device_id, (host, identity) in self._candidates.items()
+        }
+        options.update({"retry": "Search again", "manual": "Enter address manually"})
+        default = vol.UNDEFINED
+        if len(self._candidates) == 1:
+            default = next(iter(self._candidates))
+        elif not self._candidates:
+            default = "retry"
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(
+                {vol.Required("device", default=default): vol.In(options)}
+            ),
+            description_placeholders={
+                "count": str(len(self._candidates)),
+                "setup_url": SETUP_APP_URL,
+            },
+        )
+
+    # -- manual ----------------------------------------------------------
+
+    async def async_step_manual(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Add a tree by address."""
@@ -125,14 +177,16 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     identity = await async_lookup_raop_identity(self.hass, host)
                     if identity is not None:
-                        await self.async_set_unique_id(identity.device_id)
+                        await self.async_set_unique_id(
+                            identity.device_id, raise_on_progress=False
+                        )
                         self._abort_if_unique_id_configured(
                             updates={CONF_HOST: host}
                         )
                     return self._async_create(host, identity)
 
         return self.async_show_form(
-            step_id="user",
+            step_id="manual",
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(
                     {
@@ -185,6 +239,8 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._host is not None
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._async_abort_entries_match({CONF_HOST: self._host})
+            self._abort_if_unique_id_configured()
             if user_input.get(CONF_TEST_LIGHTS, True) and (
                 error := await async_test_tree(self._host)
             ):

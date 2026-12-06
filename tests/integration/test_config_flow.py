@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ipaddress import ip_address
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -21,7 +21,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from wiimu_simulator import SimTree
 
-from .conftest import RAOP_ID, TREE_HOST, TREE_HOST_2
+from .conftest import RAOP_ID, RAOP_ID_2, TREE_HOST, TREE_HOST_2
 
 
 def _zc(name: str, host: str = TREE_HOST) -> ZeroconfServiceInfo:
@@ -36,12 +36,118 @@ def _zc(name: str, host: str = TREE_HOST) -> ZeroconfServiceInfo:
     )
 
 
+@pytest.fixture(autouse=True)
+def mock_tree_discovery():
+    """Do not browse the real network in config-flow tests."""
+    with patch(
+        "custom_components.wiimu_tree.config_flow.async_discover_trees",
+        AsyncMock(return_value=[]),
+    ) as mock:
+        yield mock
+
+
+async def _start_manual(hass: HomeAssistant):
+    """Choose manual entry from the discovery-first setup form."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"device": "manual"}
+    )
+    assert result["step_id"] == "manual"
+    return result
+
+
+def _candidate(host: str = TREE_HOST, device_id: str = RAOP_ID):
+    name = "WiiMu_AP_1A2B" if device_id == RAOP_ID else "WiiMu_AP_9F9F"
+    return host, RaopIdentity(device_id, name, name)
+
+
+async def test_user_discovery_single(
+    hass: HomeAssistant, sim: SimTree, mock_tree_discovery: AsyncMock
+) -> None:
+    """A candidate can be added without entering its address."""
+    mock_tree_discovery.return_value = [_candidate()]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["step_id"] == "user"
+    assert result["description_placeholders"]["count"] == "1"
+    assert sim.udp_log == []
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"device": RAOP_ID}
+    )
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"]["host"] == TREE_HOST
+    assert sim.udp_log == []
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"test_lights": True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == RAOP_ID
+    assert sim.lights_on
+
+
+async def test_user_discovery_multiple(
+    hass: HomeAssistant, sims: dict[str, SimTree], mock_tree_discovery: AsyncMock
+) -> None:
+    """Select one of several devices without changing the other."""
+    mock_tree_discovery.return_value = [
+        _candidate(), _candidate(TREE_HOST_2, RAOP_ID_2), _candidate()
+    ]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["description_placeholders"]["count"] == "2"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"device": RAOP_ID_2}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"test_lights": True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == RAOP_ID_2
+    assert sims[TREE_HOST_2].lights_on
+    assert sims[TREE_HOST].udp_log == []
+
+
+async def test_user_discovery_retry(
+    hass: HomeAssistant, mock_tree_discovery: AsyncMock
+) -> None:
+    """Search again after an initially empty scan."""
+    mock_tree_discovery.side_effect = [[], [_candidate()]]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["description_placeholders"]["count"] == "0"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"device": "retry"}
+    )
+    assert result["description_placeholders"]["count"] == "1"
+
+
+async def test_user_discovery_excludes_configured_and_ignored(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_tree_discovery: AsyncMock
+) -> None:
+    """Neither configured nor ignored devices appear in the picker."""
+    entry.add_to_hass(hass)
+    MockConfigEntry(domain=DOMAIN, source="ignore", unique_id=RAOP_ID_2).add_to_hass(hass)
+    mock_tree_discovery.return_value = [
+        _candidate(), _candidate(TREE_HOST_2, RAOP_ID_2)
+    ]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["description_placeholders"]["count"] == "0"
+
+
 # -- manual -----------------------------------------------------------
 
 
 async def test_user_flow_with_light_test(hass: HomeAssistant, sim: SimTree) -> None:
     """Lights are switched on to confirm, then the entry is created."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: f"  {TREE_HOST} ", "test_lights": True}
@@ -58,7 +164,7 @@ async def test_user_flow_without_test_sends_nothing(
     hass: HomeAssistant, sim: SimTree
 ) -> None:
     """Opting out of the test sends no datagram."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: TREE_HOST, "test_lights": False}
     )
@@ -71,7 +177,7 @@ async def test_user_flow_matches_mdns_identity(
 ) -> None:
     """A tree added by IP gets the stable ID when mDNS can see it."""
     mock_identity_lookup.return_value = RaopIdentity(RAOP_ID, "WiiMu_AP_1A2B", "WiiMu_AP_1A2B")
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: TREE_HOST, "test_lights": True}
     )
@@ -85,7 +191,7 @@ async def test_user_flow_matches_mdns_identity(
 )
 async def test_user_flow_invalid_host(hass: HomeAssistant, bad: str) -> None:
     """Invalid addresses are rejected before anything is sent."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: bad, "test_lights": True}
     )
@@ -95,7 +201,7 @@ async def test_user_flow_invalid_host(hass: HomeAssistant, bad: str) -> None:
 
 async def test_user_flow_hostname(hass: HomeAssistant, sim: SimTree) -> None:
     """Host names are accepted and normalized."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "Show-Tree.lan.", "test_lights": False}
     )
@@ -105,7 +211,7 @@ async def test_user_flow_hostname(hass: HomeAssistant, sim: SimTree) -> None:
 async def test_user_flow_no_ack_then_recover(hass: HomeAssistant, sim: SimTree) -> None:
     """A silent address shows an error; the user can retry."""
     sim.udp_reply = None
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: TREE_HOST, "test_lights": True}
     )
@@ -123,7 +229,7 @@ async def test_user_flow_no_ack_then_recover(hass: HomeAssistant, sim: SimTree) 
 async def test_user_flow_wrong_device(hass: HomeAssistant, sim: SimTree) -> None:
     """A device that answers with something else is not accepted."""
     sim.udp_reply = b"HTTP/1.1 400 Bad Request"
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: TREE_HOST, "test_lights": True}
     )
@@ -135,7 +241,7 @@ async def test_user_flow_duplicate_host(
 ) -> None:
     """The same address cannot be added twice."""
     entry.add_to_hass(hass)
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: TREE_HOST, "test_lights": True}
     )
@@ -149,7 +255,7 @@ async def test_user_flow_second_tree(
 ) -> None:
     """A second tree can be added."""
     entry.add_to_hass(hass)
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await _start_manual(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: TREE_HOST_2, "test_lights": True}
     )

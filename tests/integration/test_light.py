@@ -370,4 +370,4 @@ async def test_diagnostics_redacted(
     assert diag["entry"]["data"][CONF_HOST] == "**REDACTED**"
     assert diag["device"]["commands"]["acknowledged"] == 2
     assert diag["device"]["assumed_effect"] == "warm_white"
-    assert diag["integration_version"] == "1.0.0"
+    assert diag["integration_version"] == "1.1.0"

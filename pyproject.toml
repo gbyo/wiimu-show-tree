@@ -1,6 +1,6 @@
 [project]
 name = "wiimu-show-tree"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local control and Wi-Fi setup for Holiday Living Show Tree (WiiMu-A02) Christmas trees"
 license = "MIT"
 requires-python = ">=3.13"

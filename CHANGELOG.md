@@ -7,6 +7,33 @@ Connect share one version number.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
+### Added
+
+- Network discovery when adding the integration, with a native search progress
+  dialog, a device picker, retry, manual setup and Show Tree Connect instructions.
+- Bundled integration icons for light and dark themes.
+- Connectivity and network address diagnostic entities.
+- Automatic rediscovery of known trees after network address changes and a
+  native Repairs flow after sustained connectivity loss.
+- German and Spanish translations.
+- An optional Home Assistant timer automation blueprint for scheduled shutoff.
+
+### Changed
+
+- Simplified effect display names without changing their underlying keys.
+- Check connectivity during setup without sending lighting commands.
+- Enable the address diagnostic by default on new installations. Existing
+  entity preferences are preserved.
+
+### Compatibility
+
+- Existing config entries, entity IDs and effect keys remain unchanged.
+- Home Assistant 2025.4 remains the minimum supported version.
+- The tree still cannot report its actual lighting state. The optional timer
+  uses Home Assistant rather than unverified firmware timer commands.
+
 ## [1.0.0] - 2026-12-05
 
 First public release.
@@ -53,5 +80,6 @@ First public release.
 - The setup channel uses the tree's legacy, unencrypted Telnet service. See
   `SECURITY.md`.
 
-[Unreleased]: https://github.com/gbyo/wiimu-show-tree/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/gbyo/wiimu-show-tree/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gbyo/wiimu-show-tree/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/gbyo/wiimu-show-tree/releases/tag/v1.0.0

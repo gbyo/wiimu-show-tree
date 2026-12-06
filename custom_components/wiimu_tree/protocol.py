@@ -72,7 +72,7 @@ class _AckProtocol(asyncio.DatagramProtocol):
 
     def __init__(self) -> None:
         self.ack = asyncio.Event()
-        self.unexpected: list[bytes] = []
+        self.unexpected_length: int | None = None
         self.error: Exception | None = None
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
@@ -81,7 +81,7 @@ class _AckProtocol(asyncio.DatagramProtocol):
         if is_ack(data):
             self.ack.set()
         else:
-            self.unexpected.append(data[:64])
+            self.unexpected_length = len(data)
 
     def error_received(self, exc: Exception) -> None:
         # ICMP port/host unreachable on a connected UDP socket.
@@ -101,7 +101,7 @@ class CommandStats:
     connection_errors: int = 0
     last_ack_latency_ms: float | None = None
     last_error: str | None = None
-    unexpected_replies: list[str] = field(default_factory=list)
+    unexpected_reply_lengths: list[int] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         """Return a JSON-friendly copy."""
@@ -114,7 +114,7 @@ class CommandStats:
             "connection_errors": self.connection_errors,
             "last_ack_latency_ms": self.last_ack_latency_ms,
             "last_error": self.last_error,
-            "unexpected_replies": list(self.unexpected_replies),
+            "unexpected_reply_lengths": list(self.unexpected_reply_lengths),
         }
 
 
@@ -205,14 +205,14 @@ class TreeClient:
         finally:
             transport.close()
 
-        if protocol.unexpected:
+        if protocol.unexpected_length is not None:
             self.stats.protocol_errors += 1
             self.stats.last_error = "unexpected_reply"
-            sample = protocol.unexpected[-1]
-            self.stats.unexpected_replies = (
-                [*self.stats.unexpected_replies, repr(sample)]
+            length = protocol.unexpected_length
+            self.stats.unexpected_reply_lengths = (
+                [*self.stats.unexpected_reply_lengths, length]
             )[-5:]
-            raise TreeProtocolError(f"Unexpected reply from the tree: {sample!r}")
+            raise TreeProtocolError(f"Unexpected reply from the tree ({length} bytes)")
         self.stats.timeouts += 1
         self.stats.last_error = "timeout"
         raise TreeTimeoutError(

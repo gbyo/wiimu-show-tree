@@ -38,6 +38,8 @@ class TreeDevice:
         reapply_effect: bool,
         check_reachability: bool,
         client: TreeClient | None = None,
+        registry_key: str | None = None,
+        identity_matches: Callable[[], Awaitable[bool]] | None = None,
         after_probe: Callable[[bool, int], Awaitable[None]] | None = None,
         on_connected: Callable[[], None] | None = None,
     ) -> None:
@@ -51,6 +53,8 @@ class TreeDevice:
         self.effect: str | None = None
         self.available = True
         self.connectivity: bool | None = None
+        self.registry_key = registry_key
+        self._identity_matches = identity_matches
         self._after_probe = after_probe
         self._on_connected = on_connected
         self._missed_checks = 0
@@ -111,6 +115,8 @@ class TreeDevice:
         # probe. Serialize the reachability observation with commands.
         async with self._operation_lock:
             reachable = await async_tcp_reachable(self.host, WEB_PORT)
+            if reachable and self._identity_matches is not None:
+                reachable = await self._identity_matches()
             old_connectivity = self.connectivity
             old_available = self.available
             if reachable:

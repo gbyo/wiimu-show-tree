@@ -28,19 +28,19 @@ PLATFORMS: list[Platform] = [
 type TreeConfigEntry = ConfigEntry[TreeDevice]
 
 
-def device_key(entry: ConfigEntry) -> str:
+def device_key(entry: TreeConfigEntry) -> str:
     """Return the identifier used for the device and entity unique IDs.
 
     Trees found through discovery (or matched by mDNS during manual setup)
     have a stable identifier from their AirPlay advertisement. Trees added by
     address with no advertisement fall back to the config entry ID.
     """
-    return entry.unique_id or entry.entry_id
+    return entry.runtime_data.registry_key or entry.unique_id or entry.entry_id
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: TreeConfigEntry) -> bool:
     """Set up a tree from a config entry."""
-    _async_migrate_identifiers(hass, entry)
+    registry_key = _async_migrate_identifiers(hass, entry)
 
     recovery = RecoveryMonitor(hass, entry)
     device = TreeDevice(
@@ -50,6 +50,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TreeConfigEntry) -> bool
         check_reachability=entry.options.get(
             CONF_CHECK_REACHABILITY, DEFAULT_CHECK_REACHABILITY
         ),
+        registry_key=registry_key,
+        identity_matches=recovery.async_identity_matches,
         after_probe=recovery.after_probe,
         on_connected=recovery.connected,
     )
@@ -82,28 +84,40 @@ async def _async_update_listener(hass: HomeAssistant, entry: TreeConfigEntry) ->
 
 
 @callback
-def _async_migrate_identifiers(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Move registry IDs from the entry ID to a stable ID once one is known.
+def _async_migrate_identifiers(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    """Adopt a stable ID without losing existing registry entries.
 
-    A tree added by address gets a stable identifier later if it is
-    discovered. Keep its entities and history when that happens.
+    Preflight collisions before changing any registry record. If a target
+    already belongs to a different device/entity, keep the original IDs.
     """
-    if entry.unique_id is None or entry.unique_id == entry.entry_id:
-        return
     old, new = entry.entry_id, entry.unique_id
+    if new is None or new == old:
+        return old
 
     ent_reg = er.async_get(hass)
+    changes = []
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
         if ent.unique_id.startswith(f"{old}_"):
             new_unique_id = f"{new}_{ent.unique_id[len(old) + 1 :]}"
-            if ent_reg.async_get_entity_id(ent.domain, DOMAIN, new_unique_id):
-                continue
-            ent_reg.async_update_entity(ent.entity_id, new_unique_id=new_unique_id)
+            existing = ent_reg.async_get_entity_id(ent.domain, DOMAIN, new_unique_id)
+            if existing is not None and existing != ent.entity_id:
+                return old
+            changes.append((ent.entity_id, new_unique_id))
 
     dev_reg = dr.async_get(hass)
     devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
-    if any((DOMAIN, new) in device.identifiers for device in devices):
-        return
-    for device in devices:
-        if (DOMAIN, old) in device.identifiers:
-            dev_reg.async_update_device(device.id, new_identifiers={(DOMAIN, new)})
+    old_devices = [device for device in devices if (DOMAIN, old) in device.identifiers]
+    target = dev_reg.async_get_device(identifiers={(DOMAIN, new)})
+    if old_devices and target is not None and any(
+        device.id != target.id for device in old_devices
+    ):
+        return old
+
+    for entity_id, unique_id in changes:
+        ent_reg.async_update_entity(entity_id, new_unique_id=unique_id)
+    for device in old_devices:
+        dev_reg.async_update_device(
+            device.id,
+            new_identifiers=(device.identifiers - {(DOMAIN, old)}) | {(DOMAIN, new)},
+        )
+    return new

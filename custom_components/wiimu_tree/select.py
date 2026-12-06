@@ -1,8 +1,7 @@
 """Effect selector for the Show Tree.
 
-The light entity already exposes the effects. This separate selector exists
-because HomeKit Bridge and some voice assistants do not expose light effect
-lists, but do expose select entities.
+The light entity already exposes effects. The separate selector is useful
+for Home Assistant dashboards and automations.
 """
 
 from __future__ import annotations

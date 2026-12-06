@@ -33,6 +33,32 @@ class RecoveryMonitor:
         self._lock = asyncio.Lock()
         self._generation = 0
         self._issue_created = False
+        self._reachable_probes = 0
+        self._identity_matches = True
+
+    async def async_identity_matches(self) -> bool:
+        """Occasionally check for contradictory mDNS evidence.
+
+        Avoid delaying initial setup or requiring mDNS to be available.
+        Absence of an advertisement is not proof that a tree is offline.
+        """
+        if not self.entry.unique_id:
+            return True
+        self._reachable_probes += 1
+        if self._reachable_probes % REDISCOVER_EVERY == 0:
+            host = self.entry.data[CONF_HOST]
+            candidates = await async_discover_trees(self.hass)
+            same_at_host = any(
+                address == host and identity.device_id == self.entry.unique_id
+                for address, identity in candidates
+            )
+            contradictory = any(
+                (address == host and identity.device_id != self.entry.unique_id)
+                or (address != host and identity.device_id == self.entry.unique_id)
+                for address, identity in candidates
+            )
+            self._identity_matches = same_at_host or not contradictory
+        return self._identity_matches
 
     @callback
     def connected(self) -> None:

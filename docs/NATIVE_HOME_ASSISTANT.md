@@ -49,7 +49,7 @@ periodic recovery and repair notifications.
 ## Timers and audio
 
 For timed shutoff, use Home Assistant's [Timer helper](https://www.home-assistant.io/integrations/timer/)
-and an automation that calls light.turn_off when the timer finishes.
+and the included [shutoff automation blueprint](../blueprints/automation/wiimu_tree/turn_off_when_timer_finishes.yaml). Create a Timer helper, import the blueprint from its GitHub file URL in Settings > Automations & scenes > Blueprints, and choose the timer and the tree. Start the timer from its native entity or an automation.
 This is a Home Assistant-side timer, not the tree's internal countdown.
 See the Timer documentation for restart and downtime limitations.
 

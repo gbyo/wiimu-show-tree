@@ -11,7 +11,7 @@
         },
         "data_description": {
           "host": "For example 192.168.1.50. Show Tree Connect shows this address when it finishes.",
-          "test_lights": "Recommended. The tree has no way to report its state, so turning the lights on is the only way to confirm it is a Show Tree."
+          "test_lights": "Recommended. Visually check that the intended Show Tree lights up. An acknowledgement alone does not establish the device type."
         }
       },
       "discovery_confirm": {
@@ -21,7 +21,7 @@
           "test_lights": "Turn the tree's lights on to confirm"
         },
         "data_description": {
-          "test_lights": "If the lights come on, this is your tree. Turn this off to add it without sending any command."
+          "test_lights": "Check that the intended Show Tree lights up. Turn this off to add it without sending any command."
         }
       },
       "reconfigure": {
@@ -37,7 +37,7 @@
       },
       "search_results": {
         "title": "Choose a Show Tree",
-        "description": "Found {count} WiiMu devices. Select your tree to continue.",
+        "description": "Found {count} WiiMu devices. Only select a device you recognize as a Holiday Living Show Tree.",
         "data": {
           "device": "Device"
         }

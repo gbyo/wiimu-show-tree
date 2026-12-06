@@ -310,6 +310,22 @@ async def test_zeroconf_confirm_with_test(hass: HomeAssistant, sim: SimTree) -> 
     assert sim.lights_on
 
 
+async def test_discovery_confirm_checks_current_identity(
+    hass: HomeAssistant, sim: SimTree, mock_identity_lookup: AsyncMock
+) -> None:
+    """Do not test a candidate whose address now advertises another identity."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF},
+        data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B"),
+    )
+    mock_identity_lookup.return_value = _candidate(TREE_HOST, RAOP_ID_2)[1]
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"test_lights": True}
+    )
+    assert result["reason"] == "different_device"
+    assert sim.udp_log == []
+
+
 async def test_zeroconf_confirm_failure(hass: HomeAssistant, sim: SimTree) -> None:
     """A WiiMu speaker that does not answer the lighting port is not added."""
     sim.udp_reply = None

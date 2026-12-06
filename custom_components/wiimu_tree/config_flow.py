@@ -291,6 +291,13 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._async_abort_entries_match({CONF_HOST: self._host})
             self._abort_if_unique_id_configured()
+            current_identity = await async_lookup_raop_identity(self.hass, self._host)
+            if (
+                current_identity is not None
+                and self._identity is not None
+                and current_identity.device_id != self._identity.device_id
+            ):
+                return self.async_abort(reason="different_device")
             if user_input.get(CONF_TEST_LIGHTS, True) and (
                 error := await async_test_tree(self._host)
             ):

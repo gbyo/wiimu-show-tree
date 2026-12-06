@@ -1,0 +1,96 @@
+# Internal self-assessment against the Home Assistant Integration Quality Scale.
+# This Marketplace integration does not claim an official core quality tier.
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: Uses standard light and select actions only.
+  appropriate-polling: done
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage:
+    status: todo
+    comment: Measure full coverage of discovery, progress, and fallback branches.
+  dependency-transparency:
+    status: exempt
+    comment: No third-party runtime package; Home Assistant provides zeroconf.
+  docs-actions:
+    status: exempt
+    comment: No custom actions.
+  docs-conditions:
+    status: exempt
+    comment: No custom conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: No custom triggers.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure:
+    status: todo
+    comment: The user can explicitly skip the lighting test; a non-mutating device-specific test is not known.
+  test-before-setup:
+    status: todo
+    comment: No safe light state query exists; startup does not turn on the tree. Assess initial passive reachability semantics.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: The lighting protocol has no authentication.
+  test-coverage:
+    status: todo
+    comment: Measure coverage on minimum and latest supported Home Assistant.
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery: done
+  discovery-update-info: done
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: One physical tree per config entry.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues:
+    status: todo
+    comment: Validate the new prolonged-disconnection fix flow in CI and on hardware.
+  stale-devices:
+    status: exempt
+    comment: One tree per config entry; removing the entry removes its device.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: Uses async sockets and Home Assistant's shared zeroconf instance directly.
+  inject-websession:
+    status: exempt
+    comment: No HTTP client or authenticated web API is used.
+  strict-typing:
+    status: todo
+    comment: Enable and pass strict static type checks.

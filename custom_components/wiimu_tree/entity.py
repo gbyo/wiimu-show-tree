@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable
 
+from homeassistant.const import CONF_HOST
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
@@ -33,6 +34,7 @@ class TreeEntity(Entity):
             name=entry.title,
             manufacturer=MANUFACTURER,
             model=MODEL,
+            configuration_url=f"http://{entry.data[CONF_HOST]}",
         )
 
     @property

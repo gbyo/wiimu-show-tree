@@ -92,6 +92,16 @@ def mock_identity_lookup() -> Generator[AsyncMock]:
 
 
 @pytest.fixture(autouse=True)
+def mock_recovery_discovery() -> Generator[AsyncMock]:
+    """Recovery never browses the real network in tests."""
+    with patch(
+        "custom_components.wiimu_tree.recovery.async_discover_trees",
+        AsyncMock(return_value=[]),
+    ) as mock:
+        yield mock
+
+
+@pytest.fixture(autouse=True)
 def mock_reachable() -> Generator[AsyncMock]:
     """Reachability probe result (default: reachable)."""
     with patch(

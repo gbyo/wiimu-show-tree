@@ -17,10 +17,13 @@ from .const import (
     DOMAIN,
 )
 from .device import TreeDevice
+from .recovery import RecoveryMonitor
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SELECT]
+PLATFORMS: list[Platform] = [
+    Platform.LIGHT, Platform.SELECT, Platform.BINARY_SENSOR, Platform.SENSOR
+]
 
 type TreeConfigEntry = ConfigEntry[TreeDevice]
 
@@ -39,6 +42,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TreeConfigEntry) -> bool
     """Set up a tree from a config entry."""
     _async_migrate_identifiers(hass, entry)
 
+    recovery = RecoveryMonitor(hass, entry)
     device = TreeDevice(
         hass,
         entry.data[CONF_HOST],
@@ -46,6 +50,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TreeConfigEntry) -> bool
         check_reachability=entry.options.get(
             CONF_CHECK_REACHABILITY, DEFAULT_CHECK_REACHABILITY
         ),
+        after_probe=recovery.after_probe,
+        on_connected=recovery.connected,
     )
     # Setup deliberately sends no lighting command: the tree has no state
     # query, and switching lights on just because Home Assistant restarted
@@ -56,6 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TreeConfigEntry) -> bool
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     device.async_start()
     entry.async_on_unload(device.async_stop)
+    entry.async_on_unload(recovery.stop)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     return True
 

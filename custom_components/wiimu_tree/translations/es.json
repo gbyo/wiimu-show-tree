@@ -1,0 +1,180 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "manual": {
+        "title": "Añadir un Show Tree",
+        "description": "Introduce la dirección de un árbol Holiday Living Show Tree conectado a tu red Wi-Fi. Si aún no está conectado, utiliza primero [Show Tree Connect]({setup_url}).\n\nConsejo: reserva esta dirección en tu router para que no cambie.",
+        "data": {
+          "host": "Dirección IP o nombre de host",
+          "test_lights": "Encender las luces para comprobar la conexión"
+        },
+        "data_description": {
+          "host": "Por ejemplo, 192.168.1.50. Show Tree Connect muestra esta dirección al finalizar.",
+          "test_lights": "Recomendado. El árbol no informa de su estado, por lo que encender las luces permite comprobar que es un Show Tree."
+        }
+      },
+      "discovery_confirm": {
+        "title": "¿Es este tu Show Tree?",
+        "description": "Home Assistant ha encontrado un dispositivo WiiMu llamado **{name}** en {host}.\n\nLos módulos WiiMu también se usaban en altavoces. Continúa solo si es un Holiday Living Show Tree.",
+        "data": {
+          "test_lights": "Encender las luces para confirmar"
+        },
+        "data_description": {
+          "test_lights": "Si las luces se encienden, es tu árbol. Desactiva esta opción para añadirlo sin enviar comandos."
+        }
+      },
+      "reconfigure": {
+        "title": "Cambiar la dirección del árbol",
+        "description": "Utiliza esta opción si la dirección IP del árbol ha cambiado.",
+        "data": {
+          "host": "Dirección IP o nombre de host",
+          "test_lights": "Encender las luces para comprobar la conexión"
+        },
+        "data_description": {
+          "host": "Nueva dirección del árbol en tu red."
+        }
+      },
+      "search_results": {
+        "title": "Elegir un Show Tree",
+        "description": "Se han encontrado {count} dispositivos WiiMu. Selecciona tu árbol para continuar.",
+        "data": {
+          "device": "Dispositivo"
+        }
+      },
+      "no_devices": {
+        "title": "Otras opciones de configuración",
+        "description": "Si no se ha encontrado tu árbol, comprueba que esté encendido y conectado a la misma red que Home Assistant.",
+        "menu_options": {
+          "search": "Buscar de nuevo",
+          "manual": "Introducir la dirección manualmente",
+          "wifi_setup": "Conectar un árbol a Wi-Fi"
+        }
+      },
+      "wifi_setup": {
+        "title": "Conectar el árbol a Wi-Fi",
+        "description": "Descarga [Show Tree Connect]({setup_url}) y sigue sus instrucciones. Cuando el árbol esté conectado a tu red, envía este formulario para buscar de nuevo."
+      }
+    },
+    "error": {
+      "invalid_host": "Introduce una dirección IPv4 o un nombre de host válido.",
+      "host_in_use": "Otro árbol ya utiliza esta dirección.",
+      "cannot_connect": "No se ha podido acceder a esa dirección. Comprueba que el árbol esté enchufado y en la misma red que Home Assistant.",
+      "no_acknowledgement": "La dirección no ha respondido como un Show Tree. Comprueba la dirección y espera un minuto después de enchufar el árbol.",
+      "unexpected_reply": "Un dispositivo ha respondido de forma inesperada. Puede que no sea un Show Tree."
+    },
+    "abort": {
+      "already_configured": "Este árbol ya está configurado.",
+      "reconfigure_successful": "Se ha actualizado la dirección del árbol.",
+      "different_device": "Esa dirección pertenece a otro árbol. Para añadir otro árbol, utiliza Añadir dispositivo.",
+      "not_wiimu_device": "Este dispositivo no es un módulo WiiMu.",
+      "not_ipv4": "El dispositivo no ha proporcionado una dirección IPv4."
+    },
+    "progress": {
+      "searching": "Buscando árboles Show Tree en tu red…"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de Show Tree",
+        "data": {
+          "reapply_effect": "Restaurar el último efecto al encender",
+          "check_reachability": "Comprobar cada minuto si el árbol está accesible"
+        },
+        "data_description": {
+          "reapply_effect": "Vuelve a enviar el último efecto al encender las luces. Desactiva esta opción si prefieres conservar el efecto seleccionado con el mando.",
+          "check_reachability": "Abre y cierra una conexión con el puerto web sin cambiar las luces. Marca el árbol como no disponible si deja de responder."
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "tree": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "music_reactive": "Reacciona a la música",
+              "automatic_cycle": "Ciclo automático",
+              "white_steady_color_cascade": "Blanco fijo, colores en cascada",
+              "white_steady_color_fade": "Blanco fijo, colores con transición",
+              "white_fade_color_steady": "Blanco con transición, colores fijos",
+              "white_and_color_steady": "Blanco y colores fijos",
+              "warm_white": "Blanco cálido fijo",
+              "multicolor": "Multicolor fijo",
+              "white_steady_color_twinkle": "Blanco fijo, colores parpadeantes",
+              "white_twinkle_color_steady": "Blanco parpadeante, colores fijos",
+              "white_steady_color_random_twinkle": "Blanco fijo, colores con parpadeo aleatorio",
+              "fade": "Transición gradual"
+            }
+          }
+        }
+      }
+    },
+    "select": {
+      "effect": {
+        "name": "Efecto",
+        "state": {
+          "music_reactive": "Reacciona a la música",
+          "automatic_cycle": "Ciclo automático",
+          "white_steady_color_cascade": "Blanco fijo, colores en cascada",
+          "white_steady_color_fade": "Blanco fijo, colores con transición",
+          "white_fade_color_steady": "Blanco con transición, colores fijos",
+          "white_and_color_steady": "Blanco y colores fijos",
+          "warm_white": "Blanco cálido fijo",
+          "multicolor": "Multicolor fijo",
+          "white_steady_color_twinkle": "Blanco fijo, colores parpadeantes",
+          "white_twinkle_color_steady": "Blanco parpadeante, colores fijos",
+          "white_steady_color_random_twinkle": "Blanco fijo, colores con parpadeo aleatorio",
+          "fade": "Transición gradual"
+        }
+      }
+    },
+    "binary_sensor": {
+      "connectivity": {
+        "name": "Conectividad"
+      }
+    },
+    "sensor": {
+      "address": {
+        "name": "Dirección de red"
+      }
+    }
+  },
+  "exceptions": {
+    "no_acknowledgement": {
+      "message": "El árbol no ha confirmado el comando. Puede estar apagado, iniciándose o fuera del alcance de Wi-Fi. Se desconoce el estado de las luces."
+    },
+    "connection_failed": {
+      "message": "No se ha podido acceder al árbol. Comprueba que esté enchufado y que su dirección no haya cambiado."
+    },
+    "unexpected_reply": {
+      "message": "El árbol ha enviado una respuesta inesperada. Se desconoce el estado de las luces."
+    }
+  },
+  "issues": {
+    "unreachable": {
+      "title": "{name} no está accesible",
+      "fix_flow": {
+        "step": {
+          "address": {
+            "title": "Reconectar el Show Tree",
+            "description": "Home Assistant no ha podido acceder a el árbol durante al menos 24 horas. Comprueba que el árbol esté enchufado y conectado a Wi-Fi. Si lo has guardado hasta la próxima temporada, desactiva la entrada de integración hasta que lo necesites.\n\nIntroduce la dirección del árbol. Al enviar este formulario se encenderán las luces para confirmar la conexión.",
+            "data": {
+              "host": "Dirección IP o nombre de host"
+            }
+          }
+        },
+        "error": {
+          "invalid_host": "Introduce una dirección IPv4 o un nombre de host válido.",
+          "host_in_use": "Otro árbol ya utiliza esta dirección.",
+          "cannot_connect": "No se ha podido acceder a esa dirección. Comprueba que el árbol esté enchufado y en la misma red que Home Assistant.",
+          "no_acknowledgement": "La dirección no ha respondido como un Show Tree. Comprueba la dirección y espera un minuto después de enchufar el árbol.",
+          "unexpected_reply": "Un dispositivo ha respondido de forma inesperada. Puede que no sea un Show Tree.",
+          "different_device": "Esta dirección pertenece a otro dispositivo."
+        }
+      }
+    }
+  }
+}

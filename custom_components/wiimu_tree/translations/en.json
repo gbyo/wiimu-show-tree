@@ -2,13 +2,6 @@
   "config": {
     "flow_title": "{name}",
     "step": {
-      "user": {
-        "title": "Find a Show Tree",
-        "description": "Found {count} unconfigured WiiMu devices on your network. Select your tree, search again or enter its address manually.\n\nIf your tree is not connected to Wi-Fi, use [Show Tree Connect]({setup_url}) first.",
-        "data": {
-          "device": "Device"
-        }
-      },
       "manual": {
         "title": "Add a Show Tree",
         "description": "Enter the address of a Holiday Living Show Tree that is already on your Wi-Fi network. If it is not on your network yet, run the [Show Tree Connect]({setup_url}) setup app first.\n\nTip: reserve this address in your router so it does not change.",
@@ -41,6 +34,26 @@
         "data_description": {
           "host": "The tree's new address on your network."
         }
+      },
+      "search_results": {
+        "title": "Choose a Show Tree",
+        "description": "Found {count} WiiMu devices. Select your tree to continue.",
+        "data": {
+          "device": "Device"
+        }
+      },
+      "no_devices": {
+        "title": "Other setup options",
+        "description": "If your tree was not found, make sure it is powered on and connected to the same network as Home Assistant.",
+        "menu_options": {
+          "search": "Search again",
+          "manual": "Enter address manually",
+          "wifi_setup": "Connect a tree to Wi-Fi"
+        }
+      },
+      "wifi_setup": {
+        "title": "Connect your tree to Wi-Fi",
+        "description": "Download [Show Tree Connect]({setup_url}) and follow its instructions. Once the tree joins your network, submit this form to search again."
       }
     },
     "error": {
@@ -56,6 +69,9 @@
       "different_device": "That address belongs to a different tree. To add another tree, use Add device instead.",
       "not_wiimu_device": "This device is not a WiiMu module.",
       "not_ipv4": "The device did not report an IPv4 address."
+    },
+    "progress": {
+      "searching": "Searching your network for Show Trees…"
     }
   },
   "options": {
@@ -79,18 +95,18 @@
         "state_attributes": {
           "effect": {
             "state": {
-              "music_reactive": "1 · Music reactive",
-              "automatic_cycle": "2 · Automatic cycle",
-              "white_steady_color_cascade": "3 · Steady white, cascading colors",
-              "white_steady_color_fade": "4 · Steady white, fading colors",
-              "white_fade_color_steady": "5 · Fading white, steady colors",
-              "white_and_color_steady": "6 · Steady white and colors",
-              "warm_white": "7 · Steady warm white",
-              "multicolor": "8 · Steady multicolor",
-              "white_steady_color_twinkle": "9 · Steady white, twinkling colors",
-              "white_twinkle_color_steady": "10 · Twinkling white, steady colors",
-              "white_steady_color_random_twinkle": "11 · Steady white, random color twinkle",
-              "fade": "12 · Fade"
+              "music_reactive": "Music reactive",
+              "automatic_cycle": "Automatic cycle",
+              "white_steady_color_cascade": "Steady white, cascading colors",
+              "white_steady_color_fade": "Steady white, fading colors",
+              "white_fade_color_steady": "Fading white, steady colors",
+              "white_and_color_steady": "Steady white and colors",
+              "warm_white": "Steady warm white",
+              "multicolor": "Steady multicolor",
+              "white_steady_color_twinkle": "Steady white, twinkling colors",
+              "white_twinkle_color_steady": "Twinkling white, steady colors",
+              "white_steady_color_random_twinkle": "Steady white, random color twinkle",
+              "fade": "Fade"
             }
           }
         }
@@ -100,19 +116,29 @@
       "effect": {
         "name": "Effect",
         "state": {
-          "music_reactive": "1 · Music reactive",
-          "automatic_cycle": "2 · Automatic cycle",
-          "white_steady_color_cascade": "3 · Steady white, cascading colors",
-          "white_steady_color_fade": "4 · Steady white, fading colors",
-          "white_fade_color_steady": "5 · Fading white, steady colors",
-          "white_and_color_steady": "6 · Steady white and colors",
-          "warm_white": "7 · Steady warm white",
-          "multicolor": "8 · Steady multicolor",
-          "white_steady_color_twinkle": "9 · Steady white, twinkling colors",
-          "white_twinkle_color_steady": "10 · Twinkling white, steady colors",
-          "white_steady_color_random_twinkle": "11 · Steady white, random color twinkle",
-          "fade": "12 · Fade"
+          "music_reactive": "Music reactive",
+          "automatic_cycle": "Automatic cycle",
+          "white_steady_color_cascade": "Steady white, cascading colors",
+          "white_steady_color_fade": "Steady white, fading colors",
+          "white_fade_color_steady": "Fading white, steady colors",
+          "white_and_color_steady": "Steady white and colors",
+          "warm_white": "Steady warm white",
+          "multicolor": "Steady multicolor",
+          "white_steady_color_twinkle": "Steady white, twinkling colors",
+          "white_twinkle_color_steady": "Twinkling white, steady colors",
+          "white_steady_color_random_twinkle": "Steady white, random color twinkle",
+          "fade": "Fade"
         }
+      }
+    },
+    "binary_sensor": {
+      "connectivity": {
+        "name": "Connectivity"
+      }
+    },
+    "sensor": {
+      "address": {
+        "name": "Network address"
       }
     }
   },
@@ -125,6 +151,30 @@
     },
     "unexpected_reply": {
       "message": "The tree sent an unexpected reply. Its on/off state is now unknown."
+    }
+  },
+  "issues": {
+    "unreachable": {
+      "title": "{name} is unreachable",
+      "fix_flow": {
+        "step": {
+          "address": {
+            "title": "Reconnect your Show Tree",
+            "description": "Home Assistant has been unable to reach the tree for at least 24 hours. Make sure the tree is plugged in and connected to Wi-Fi. If you have unplugged it for the season, disable the integration entry until you need it again.\n\nEnter the address of your tree. Submitting this form will turn the lights on to confirm the connection.",
+            "data": {
+              "host": "IP address or host name"
+            }
+          }
+        },
+        "error": {
+          "invalid_host": "Enter a valid IPv4 address or host name.",
+          "host_in_use": "Another tree already uses this address.",
+          "cannot_connect": "Could not reach that address. Check that the tree is plugged in and on the same network as Home Assistant.",
+          "no_acknowledgement": "The address did not answer like a Show Tree. Check the address, make sure the tree is plugged in, and wait a minute after power-up before trying again.",
+          "unexpected_reply": "A device answered, but not with the reply a Show Tree sends. This may not be a Show Tree.",
+          "different_device": "This address belongs to another device."
+        }
+      }
     }
   }
 }

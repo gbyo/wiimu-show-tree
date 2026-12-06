@@ -76,6 +76,8 @@ Multiple trees are supported. If an address changes, use **Reconfigure**, or let
 | --- | --- |
 | `light` | Power and effect selection |
 | `select` | Effect selector; inactive while the tree is off |
+| `binary_sensor` | Connectivity diagnostic |
+| `sensor` | Network address (disabled by default) |
 
 The effect selector can be used separately in automations, dashboards, and HomeKit Bridge.
 
@@ -116,6 +118,8 @@ Replace the example entity ID with the one assigned to your tree.
 - Brightness adjustment, arbitrary RGB colors, and audio playback controls are not supported.
 - The integration can restore the last effect when turning on the tree, and optionally checks reachability every minute. Both options are configurable.
 - The Home Assistant light can be exposed to Apple Home through [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/). For effects, expose the selector or create Home Assistant scenes/scripts.
+
+For timers, audio compatibility, automatic address recovery and native Repairs, see [Home Assistant integration behavior](docs/NATIVE_HOME_ASSISTANT.md).
 
 ## Troubleshooting
 
@@ -165,6 +169,10 @@ PYTHONPATH=setup_assistant/src:tools .venv/bin/python -m wiimu_setup --simulate
 ```
 
 See the [pull request template](.github/pull_request_template.md) for contribution guidelines. Please distinguish verified hardware behavior from simulator-only results.
+
+## Removal
+
+Delete the tree's config entry under Settings → Devices & services. This removes its entities and device from Home Assistant without changing the tree's Wi-Fi settings. Uninstall the integration through Marketplace or HACS if no longer needed.
 
 ## License
 

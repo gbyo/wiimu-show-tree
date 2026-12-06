@@ -8,7 +8,7 @@ from it, so the light and the effect selector always agree.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 import logging
 
@@ -38,6 +38,8 @@ class TreeDevice:
         reapply_effect: bool,
         check_reachability: bool,
         client: TreeClient | None = None,
+        after_probe: Callable[[bool, int], Awaitable[None]] | None = None,
+        on_connected: Callable[[], None] | None = None,
     ) -> None:
         """Initialize."""
         self.hass = hass
@@ -48,6 +50,9 @@ class TreeDevice:
         self.is_on: bool | None = None
         self.effect: str | None = None
         self.available = True
+        self.connectivity: bool | None = None
+        self._after_probe = after_probe
+        self._on_connected = on_connected
         self._missed_checks = 0
         self._listeners: list[Callable[[], None]] = []
         # Serializes whole operations (START + CHOICE), not just datagrams,
@@ -102,14 +107,28 @@ class TreeDevice:
 
         This does not send any data and cannot change the lights.
         """
-        reachable = await async_tcp_reachable(self.host, WEB_PORT)
-        if reachable:
-            self._missed_checks = 0
-            self._set_available(True)
-        else:
-            self._missed_checks += 1
-            if self._missed_checks >= UNAVAILABLE_AFTER:
-                self._set_available(False)
+        # A command acknowledgement is newer evidence than an in-flight
+        # probe. Serialize the reachability observation with commands.
+        async with self._operation_lock:
+            reachable = await async_tcp_reachable(self.host, WEB_PORT)
+            old_connectivity = self.connectivity
+            old_available = self.available
+            if reachable:
+                self._missed_checks = 0
+                self.connectivity = True
+                self._set_available(True)
+                if self._on_connected is not None:
+                    self._on_connected()
+            else:
+                self._missed_checks += 1
+                if self._missed_checks >= UNAVAILABLE_AFTER:
+                    self.connectivity = False
+                    self._set_available(False)
+            if self.connectivity != old_connectivity and self.available == old_available:
+                self._notify()
+            missed = self._missed_checks
+        if self._after_probe is not None:
+            await self._after_probe(reachable, missed)
         return reachable
 
     @callback
@@ -199,7 +218,10 @@ class TreeDevice:
     @callback
     def _command_succeeded(self) -> None:
         self._missed_checks = 0
-        self.available = True
+        self.connectivity = True
+        self._set_available(True)
+        if self._on_connected is not None:
+            self._on_connected()
 
     # -- diagnostics ---------------------------------------------------
 

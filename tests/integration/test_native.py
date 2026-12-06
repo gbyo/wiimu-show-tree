@@ -1,0 +1,109 @@
+"""Native entity, automatic recovery and Repairs regression tests."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, patch
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.wiimu_tree.const import DOMAIN
+from custom_components.wiimu_tree.discovery import RaopIdentity
+from custom_components.wiimu_tree.recovery import REPAIR_AFTER, RecoveryMonitor, issue_id
+from custom_components.wiimu_tree.repairs import ReconnectTreeFlow
+from homeassistant.const import CONF_HOST, STATE_OFF, STATE_ON, STATE_UNKNOWN, EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from wiimu_simulator import SimTree
+
+from .conftest import RAOP_ID, RAOP_ID_2, TREE_HOST, TREE_HOST_2
+
+
+async def test_connectivity_diagnostic(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_reachable: AsyncMock
+) -> None:
+    """Connectivity is observed rather than an assumed light state."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{RAOP_ID}_connectivity")
+    assert entity_id is not None
+    assert registry.async_get(entity_id).entity_category is EntityCategory.DIAGNOSTIC
+    assert hass.states.get(entity_id).state == STATE_UNKNOWN
+
+    device = loaded_entry.runtime_data
+    await device.async_check_reachability()
+    assert hass.states.get(entity_id).state == STATE_ON
+    mock_reachable.return_value = False
+    for _ in range(3):
+        await device.async_check_reachability()
+    assert hass.states.get(entity_id).state == STATE_OFF
+    mock_reachable.return_value = True
+    await device.async_check_reachability()
+    assert hass.states.get(entity_id).state == STATE_ON
+
+    address_id = registry.async_get_entity_id("sensor", DOMAIN, f"{RAOP_ID}_address")
+    assert address_id is not None
+    assert registry.async_get(address_id).disabled_by is not None
+    assert hass.states.get(address_id) is None
+
+
+async def test_address_recovery_matches_only_known_tree(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_recovery_discovery: AsyncMock
+) -> None:
+    """A different WiiMu device must never replace the configured tree."""
+    entry.add_to_hass(hass)
+    monitor = RecoveryMonitor(hass, entry)
+    mock_recovery_discovery.return_value = [
+        (TREE_HOST_2, RaopIdentity(RAOP_ID_2, "WiiMu_AP_9F9F", "WiiMu_AP_9F9F"))
+    ]
+    with patch("custom_components.wiimu_tree.recovery.async_tcp_reachable", AsyncMock(return_value=True)) as reachable:
+        await monitor.after_probe(False, 3)
+        reachable.assert_not_called()
+        assert entry.data[CONF_HOST] == TREE_HOST
+        mock_recovery_discovery.return_value = [
+            (TREE_HOST_2, RaopIdentity(RAOP_ID, "WiiMu_AP_1A2B", "WiiMu_AP_1A2B"))
+        ]
+        await monitor.after_probe(False, 5)
+        assert entry.data[CONF_HOST] == TREE_HOST_2
+
+
+async def test_repair_only_after_sustained_outage(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Transient outages are quiet, and a restored connection clears a repair."""
+    entry.add_to_hass(hass)
+    monitor = RecoveryMonitor(hass, entry)
+    registry = ir.async_get(hass)
+    await monitor.after_probe(False, 3)
+    assert registry.async_get_issue(DOMAIN, issue_id(entry.entry_id)) is None
+    await monitor.after_probe(False, REPAIR_AFTER)
+    issue = registry.async_get_issue(DOMAIN, issue_id(entry.entry_id))
+    assert issue is not None
+    assert issue.is_fixable
+    monitor.connected()
+    assert registry.async_get_issue(DOMAIN, issue_id(entry.entry_id)) is None
+    await monitor.after_probe(False, REPAIR_AFTER)
+    monitor.stop()
+    assert registry.async_get_issue(DOMAIN, issue_id(entry.entry_id)) is None
+
+
+async def test_repair_manual_address(
+    hass: HomeAssistant, entry: MockConfigEntry, sims: dict[str, SimTree]
+) -> None:
+    """The native repair can reconnect manually with a lighting acknowledgement."""
+    entry.add_to_hass(hass)
+    flow = ReconnectTreeFlow(entry.entry_id)
+    flow.hass = hass
+    flow.handler = DOMAIN
+    flow.flow_id = "test_reconnect"
+    flow.context = {}
+    with (
+        patch("custom_components.wiimu_tree.repairs.async_discover_trees", AsyncMock(return_value=[])),
+        patch("custom_components.wiimu_tree.repairs.async_lookup_raop_identity", AsyncMock(return_value=None)),
+    ):
+        result = await flow.async_step_init()
+        assert result["step_id"] == "address"
+        result = await flow.async_step_address({CONF_HOST: TREE_HOST_2})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data[CONF_HOST] == TREE_HOST_2
+    assert sims[TREE_HOST_2].lights_on
+    assert sims[TREE_HOST].udp_log == []

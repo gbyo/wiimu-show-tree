@@ -1,0 +1,180 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "manual": {
+        "title": "Show Tree hinzufügen",
+        "description": "Gib die Adresse eines Holiday Living Show Tree ein, der bereits mit deinem WLAN verbunden ist. Falls der Baum noch nicht verbunden ist, verwende zuerst [Show Tree Connect]({setup_url}).\n\nTipp: Reserviere diese Adresse im Router, damit sie sich nicht ändert.",
+        "data": {
+          "host": "IP-Adresse oder Hostname",
+          "test_lights": "Beleuchtung einschalten, um die Verbindung zu prüfen"
+        },
+        "data_description": {
+          "host": "Zum Beispiel 192.168.1.50. Show Tree Connect zeigt diese Adresse am Ende der Einrichtung an.",
+          "test_lights": "Empfohlen. Der Baum meldet seinen Zustand nicht zurück. Durch Einschalten der Beleuchtung lässt sich prüfen, ob es sich um einen Show Tree handelt."
+        }
+      },
+      "discovery_confirm": {
+        "title": "Ist das dein Show Tree?",
+        "description": "Home Assistant hat ein WiiMu-Gerät namens **{name}** unter {host} gefunden.\n\nWiiMu-Module wurden auch in Lautsprechern verwendet. Fahre nur fort, wenn dies ein Holiday Living Show Tree ist.",
+        "data": {
+          "test_lights": "Beleuchtung zur Bestätigung einschalten"
+        },
+        "data_description": {
+          "test_lights": "Wenn die Beleuchtung angeht, ist dies dein Baum. Deaktiviere diese Option, um ihn ohne Befehl hinzuzufügen."
+        }
+      },
+      "reconfigure": {
+        "title": "Adresse des Baums ändern",
+        "description": "Verwende diese Option, wenn sich die IP-Adresse des Baums geändert hat.",
+        "data": {
+          "host": "IP-Adresse oder Hostname",
+          "test_lights": "Beleuchtung einschalten, um die Verbindung zu prüfen"
+        },
+        "data_description": {
+          "host": "Neue Adresse des Baums in deinem Netzwerk."
+        }
+      },
+      "search_results": {
+        "title": "Show Tree auswählen",
+        "description": "{count} WiiMu-Geräte gefunden. Wähle deinen Baum aus, um fortzufahren.",
+        "data": {
+          "device": "Gerät"
+        }
+      },
+      "no_devices": {
+        "title": "Weitere Einrichtungsoptionen",
+        "description": "Falls dein Baum nicht gefunden wurde, stelle sicher, dass er eingeschaltet und mit demselben Netzwerk wie Home Assistant verbunden ist.",
+        "menu_options": {
+          "search": "Erneut suchen",
+          "manual": "Adresse manuell eingeben",
+          "wifi_setup": "Baum mit WLAN verbinden"
+        }
+      },
+      "wifi_setup": {
+        "title": "Baum mit WLAN verbinden",
+        "description": "Lade [Show Tree Connect]({setup_url}) herunter und folge den Anweisungen. Sobald der Baum mit deinem Netzwerk verbunden ist, sende dieses Formular ab, um erneut zu suchen."
+      }
+    },
+    "error": {
+      "invalid_host": "Gib eine gültige IPv4-Adresse oder einen Hostnamen ein.",
+      "host_in_use": "Ein anderer Baum verwendet diese Adresse bereits.",
+      "cannot_connect": "Die Adresse ist nicht erreichbar. Prüfe, ob der Baum angeschlossen und mit demselben Netzwerk wie Home Assistant verbunden ist.",
+      "no_acknowledgement": "Die Adresse hat nicht wie ein Show Tree geantwortet. Prüfe die Adresse und warte nach dem Anschließen eine Minute.",
+      "unexpected_reply": "Ein Gerät hat unerwartet geantwortet. Möglicherweise handelt es sich nicht um einen Show Tree."
+    },
+    "abort": {
+      "already_configured": "Dieser Baum ist bereits eingerichtet.",
+      "reconfigure_successful": "Die Adresse des Baums wurde aktualisiert.",
+      "different_device": "Diese Adresse gehört zu einem anderen Baum. Verwende Gerät hinzufügen, um einen weiteren Baum einzurichten.",
+      "not_wiimu_device": "Dieses Gerät ist kein WiiMu-Modul.",
+      "not_ipv4": "Das Gerät hat keine IPv4-Adresse gemeldet."
+    },
+    "progress": {
+      "searching": "Suche nach Show Trees in deinem Netzwerk…"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Show Tree-Optionen",
+        "data": {
+          "reapply_effect": "Letzten Effekt beim Einschalten wiederherstellen",
+          "check_reachability": "Erreichbarkeit des Baums jede Minute prüfen"
+        },
+        "data_description": {
+          "reapply_effect": "Sendet den zuletzt gewählten Effekt beim Einschalten erneut. Deaktiviere die Option, wenn der mit der Fernbedienung gewählte Effekt erhalten bleiben soll.",
+          "check_reachability": "Öffnet und schließt eine Verbindung zum Web-Port des Baums, ohne die Beleuchtung zu ändern. Der Baum wird als nicht verfügbar markiert, wenn er nicht mehr antwortet."
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "tree": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "music_reactive": "Musikreaktiv",
+              "automatic_cycle": "Automatischer Wechsel",
+              "white_steady_color_cascade": "Weiß dauerhaft, Farben kaskadierend",
+              "white_steady_color_fade": "Weiß dauerhaft, Farben ein- und ausblendend",
+              "white_fade_color_steady": "Weiß ein- und ausblendend, Farben dauerhaft",
+              "white_and_color_steady": "Weiß und Farben dauerhaft",
+              "warm_white": "Warmweiß dauerhaft",
+              "multicolor": "Mehrfarbig dauerhaft",
+              "white_steady_color_twinkle": "Weiß dauerhaft, Farben funkelnd",
+              "white_twinkle_color_steady": "Weiß funkelnd, Farben dauerhaft",
+              "white_steady_color_random_twinkle": "Weiß dauerhaft, Farben zufällig funkelnd",
+              "fade": "Ein- und ausblenden"
+            }
+          }
+        }
+      }
+    },
+    "select": {
+      "effect": {
+        "name": "Effekt",
+        "state": {
+          "music_reactive": "Musikreaktiv",
+          "automatic_cycle": "Automatischer Wechsel",
+          "white_steady_color_cascade": "Weiß dauerhaft, Farben kaskadierend",
+          "white_steady_color_fade": "Weiß dauerhaft, Farben ein- und ausblendend",
+          "white_fade_color_steady": "Weiß ein- und ausblendend, Farben dauerhaft",
+          "white_and_color_steady": "Weiß und Farben dauerhaft",
+          "warm_white": "Warmweiß dauerhaft",
+          "multicolor": "Mehrfarbig dauerhaft",
+          "white_steady_color_twinkle": "Weiß dauerhaft, Farben funkelnd",
+          "white_twinkle_color_steady": "Weiß funkelnd, Farben dauerhaft",
+          "white_steady_color_random_twinkle": "Weiß dauerhaft, Farben zufällig funkelnd",
+          "fade": "Ein- und ausblenden"
+        }
+      }
+    },
+    "binary_sensor": {
+      "connectivity": {
+        "name": "Verbindung"
+      }
+    },
+    "sensor": {
+      "address": {
+        "name": "Netzwerkadresse"
+      }
+    }
+  },
+  "exceptions": {
+    "no_acknowledgement": {
+      "message": "Der Baum hat den Befehl nicht bestätigt. Er ist möglicherweise ausgeschaltet, startet gerade oder befindet sich außerhalb der WLAN-Reichweite. Der Zustand der Beleuchtung ist unbekannt."
+    },
+    "connection_failed": {
+      "message": "Der Baum ist nicht erreichbar. Prüfe, ob er angeschlossen ist und seine Adresse unverändert ist."
+    },
+    "unexpected_reply": {
+      "message": "Der Baum hat unerwartet geantwortet. Der Zustand der Beleuchtung ist unbekannt."
+    }
+  },
+  "issues": {
+    "unreachable": {
+      "title": "{name} ist nicht erreichbar",
+      "fix_flow": {
+        "step": {
+          "address": {
+            "title": "Show Tree erneut verbinden",
+            "description": "Home Assistant konnte den Baum seit mindestens 24 Stunden nicht erreichen. Prüfe, ob der Baum angeschlossen und mit dem WLAN verbunden ist. Wenn du ihn für die Saison eingelagert hast, deaktiviere den Integrationseintrag, bis du ihn wieder benötigst.\n\nGib die Adresse des Baums ein. Beim Absenden dieses Formulars wird die Beleuchtung zur Bestätigung eingeschaltet.",
+            "data": {
+              "host": "IP-Adresse oder Hostname"
+            }
+          }
+        },
+        "error": {
+          "invalid_host": "Gib eine gültige IPv4-Adresse oder einen Hostnamen ein.",
+          "host_in_use": "Ein anderer Baum verwendet diese Adresse bereits.",
+          "cannot_connect": "Die Adresse ist nicht erreichbar. Prüfe, ob der Baum angeschlossen und mit demselben Netzwerk wie Home Assistant verbunden ist.",
+          "no_acknowledgement": "Die Adresse hat nicht wie ein Show Tree geantwortet. Prüfe die Adresse und warte nach dem Anschließen eine Minute.",
+          "unexpected_reply": "Ein Gerät hat unerwartet geantwortet. Möglicherweise handelt es sich nicht um einen Show Tree.",
+          "different_device": "Diese Adresse gehört zu einem anderen Gerät."
+        }
+      }
+    }
+  }
+}

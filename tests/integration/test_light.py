@@ -346,7 +346,7 @@ async def test_identifier_migration(hass: HomeAssistant, sims: dict[str, SimTree
     # Newer HA versions no longer merge registry records across entries.
     # Always seed the unrelated identifier on the actual record under test.
     registry.async_update_device(
-        device.id, merge_identifiers={("other_test", "shared")}
+        device.id, new_identifiers=device.identifiers | {("other_test", "shared")}
     )
     other = None
     if not hasattr(registry, "async_get_devices"):

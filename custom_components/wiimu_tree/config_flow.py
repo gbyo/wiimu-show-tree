@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -100,6 +101,7 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host: str | None = None
         self._identity: RaopIdentity | None = None
         self._candidates: dict[str, tuple[str, RaopIdentity]] = {}
+        self._search_task: asyncio.Task[list[tuple[str, RaopIdentity]]] | None = None
 
     @staticmethod
     @callback
@@ -112,49 +114,85 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Find trees first; keep manual entry and retry available."""
-        if user_input is not None:
-            choice = user_input["device"]
-            if choice == "manual":
-                return await self.async_step_manual()
-            if choice in self._candidates:
-                host, identity = self._candidates[choice]
-                self._async_abort_entries_match({CONF_HOST: host})
-                await self.async_set_unique_id(
-                    identity.device_id, raise_on_progress=False
-                )
-                self._abort_if_unique_id_configured(updates={CONF_HOST: host})
-                self._host = host
-                self._identity = identity
-                return await self.async_step_discovery_confirm()
+        """Start searching when the user adds the integration."""
+        return await self.async_step_search()
 
+    async def async_step_search(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Use Home Assistant's native progress dialog while browsing."""
+        if self._search_task is None:
+            self._search_task = self.hass.async_create_task(
+                async_discover_trees(self.hass)
+            )
+        if not self._search_task.done():
+            return self.async_show_progress(
+                step_id="search",
+                progress_action="searching",
+                progress_task=self._search_task,
+            )
         entries = self._async_current_entries(include_ignore=True)
         configured_ids = {entry.unique_id for entry in entries}
         configured_hosts = {entry.data.get(CONF_HOST) for entry in entries}
         self._candidates = {}
-        for host, identity in await async_discover_trees(self.hass):
+        for host, identity in self._search_task.result():
             if identity.device_id not in configured_ids and host not in configured_hosts:
                 self._candidates.setdefault(identity.device_id, (host, identity))
+        return self.async_show_progress_done(next_step_id="search_results")
+
+    async def async_step_search_results(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose a discovered candidate or another setup method."""
+        self._search_task = None
+        if user_input is not None:
+            choice = user_input["device"]
+            if choice == "other":
+                return await self.async_step_no_devices()
+            host, identity = self._candidates[choice]
+            self._async_abort_entries_match({CONF_HOST: host})
+            await self.async_set_unique_id(identity.device_id, raise_on_progress=False)
+            self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+            self._host = host
+            self._identity = identity
+            return await self.async_step_discovery_confirm()
+
+        if not self._candidates:
+            return await self.async_step_no_devices()
 
         options = {
             device_id: f"{identity.friendly_name} ({host})"
             for device_id, (host, identity) in self._candidates.items()
         }
-        options.update({"retry": "Search again", "manual": "Enter address manually"})
-        default = vol.UNDEFINED
-        if len(self._candidates) == 1:
-            default = next(iter(self._candidates))
-        elif not self._candidates:
-            default = "retry"
+        options["other"] = "Other setup options"
+        default = next(iter(self._candidates)) if len(self._candidates) == 1 else vol.UNDEFINED
         return self.async_show_form(
-            step_id="user",
+            step_id="search_results",
             data_schema=vol.Schema(
                 {vol.Required("device", default=default): vol.In(options)}
             ),
-            description_placeholders={
-                "count": str(len(self._candidates)),
-                "setup_url": SETUP_APP_URL,
-            },
+            description_placeholders={"count": str(len(self._candidates))},
+        )
+
+    async def async_step_no_devices(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer native setup alternatives, including Wi-Fi setup."""
+        return self.async_show_menu(
+            step_id="no_devices",
+            menu_options=["search", "manual", "wifi_setup"],
+        )
+
+    async def async_step_wifi_setup(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Link to the external Wi-Fi provisioner without collecting secrets."""
+        if user_input is not None:
+            return await self.async_step_search()
+        return self.async_show_form(
+            step_id="wifi_setup",
+            data_schema=vol.Schema({}),
+            description_placeholders={"setup_url": SETUP_APP_URL},
         )
 
     # -- manual ----------------------------------------------------------

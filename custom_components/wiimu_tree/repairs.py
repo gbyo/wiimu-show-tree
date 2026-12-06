@@ -66,11 +66,13 @@ class ReconnectTreeFlow(RepairsFlow):
                 errors[CONF_HOST] = "host_in_use"
             else:
                 identity = await async_lookup_raop_identity(self.hass, host)
-                if identity is not None and entry.unique_id not in (None, identity.device_id):
-                    errors["base"] = "different_device"
-                elif identity is not None and any(
-                    other.entry_id != entry.entry_id and other.unique_id == identity.device_id
-                    for other in self.hass.config_entries.async_entries(DOMAIN)
+                if identity is not None and (
+                    entry.unique_id not in (None, identity.device_id)
+                    or any(
+                        other.entry_id != entry.entry_id
+                        and other.unique_id == identity.device_id
+                        for other in self.hass.config_entries.async_entries(DOMAIN)
+                    )
                 ):
                     errors["base"] = "different_device"
                 elif error := await async_test_tree(host):

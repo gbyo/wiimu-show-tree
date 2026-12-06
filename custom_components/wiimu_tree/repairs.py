@@ -6,9 +6,10 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
+from homeassistant.components.repairs import RepairsFlow
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResult
 
 from .config_flow import async_test_tree, normalize_host
 from .const import CONF_RAOP_NAME, DOMAIN, WEB_PORT
@@ -24,7 +25,7 @@ class ReconnectTreeFlow(RepairsFlow):
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> RepairsFlowResult:
+    ) -> FlowResult:
         """Try safe discovery first, then let the user enter an address."""
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None:
@@ -48,7 +49,7 @@ class ReconnectTreeFlow(RepairsFlow):
 
     async def async_step_address(
         self, user_input: dict[str, Any] | None = None
-    ) -> RepairsFlowResult:
+    ) -> FlowResult:
         """Confirm the address with an explicit lighting test."""
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None:
@@ -66,6 +67,11 @@ class ReconnectTreeFlow(RepairsFlow):
             else:
                 identity = await async_lookup_raop_identity(self.hass, host)
                 if identity is not None and entry.unique_id not in (None, identity.device_id):
+                    errors["base"] = "different_device"
+                elif identity is not None and any(
+                    other.entry_id != entry.entry_id and other.unique_id == identity.device_id
+                    for other in self.hass.config_entries.async_entries(DOMAIN)
+                ):
                     errors["base"] = "different_device"
                 elif error := await async_test_tree(host):
                     errors["base"] = error

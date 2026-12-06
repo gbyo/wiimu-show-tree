@@ -14,9 +14,10 @@ You need:
 - A **2.4 GHz** Wi-Fi network with **WPA2-Personal** security, and its
   password. We recommend a separate IoT or guest network (see
   [SECURITY.md](../SECURITY.md)).
-- A network name made of letters, numbers and `- _ .`. The tree's firmware
-  can't store names that contain spaces or other symbols. If your network's
-  name has them, use a guest or IoT network with a simpler name.
+- A network name made of letters, numbers and `- _ .` is recommended. The
+  setup app conservatively rejects spaces and some symbols until persistence
+  across power cycles has been verified on this firmware. If your network is
+  rejected, use a guest or IoT network with a simpler name.
 
 Your password can contain any characters.
 
@@ -87,7 +88,7 @@ installed, and otherwise in your default browser.
    work, it asks for the tree's administrator login. **Nothing is changed in
    this step.**
 4. **Choose Network.** The tree scans for nearby networks, and you choose
-   yours. Networks the tree can't use are shown greyed out with the reason,
+   yours. Networks outside the setup app's supported settings are shown greyed out with the reason,
    such as "Name contains spaces" or "Open network". The tree's radio only
    sees 2.4 GHz networks, so 5 GHz-only networks don't appear at all. Use the
    arrow keys and Enter, or click.

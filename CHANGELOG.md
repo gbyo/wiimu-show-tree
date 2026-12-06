@@ -7,6 +7,13 @@ Connect share one version number.
 
 ## [Unreleased]
 
+- Keep unexpected UDP reply contents out of diagnostics and exceptions.
+- Preserve shared device identifiers and existing registry entries during ID migration.
+- Reject conflicting device identities before sending setup or reconfiguration commands.
+- Cross-check positive TCP reachability against known mDNS identities periodically,
+  retaining TCP-only operation when discovery is unavailable.
+- Clarify Marketplace installation, HomeKit effects and unverified SSID restrictions.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added
@@ -42,8 +49,8 @@ First public release.
 
 - Local control of Holiday Living Show Tree (WiiMu-A02) lights over UDP port
   48899: on, off and 12 effects. No cloud account and no telemetry.
-- A light entity with an effect list, plus an "Effect" select entity so
-  HomeKit Bridge and other voice assistants can choose effects.
+- A light entity with an effect list, plus an "Effect" select entity for
+  Home Assistant dashboards and automations.
 - UI setup with a connection test, automatic discovery of trees that are on
   your network (`_raop._tcp` names containing `WiiMu_AP_`), multiple trees,
   reconfiguration, and IP address changes picked up from discovery.
@@ -75,8 +82,8 @@ First public release.
 
 - Only the effects "Steady warm white" (7) and "Multicolor" (8) have been
   checked on real hardware. See `docs/HARDWARE_QUALIFICATION.md`.
-- Network names with spaces or symbols cannot be stored by the tree's
-  firmware and are refused with an explanation.
+- Network names with spaces or certain symbols are conservatively refused
+  by the setup app until persistence is verified on hardware.
 - The setup channel uses the tree's legacy, unencrypted Telnet service. See
   `SECURITY.md`.
 

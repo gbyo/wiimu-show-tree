@@ -39,8 +39,8 @@ WPA3-only, 5 GHz-only and open networks are not supported. WPA2/WPA3 transition 
 
 ### 2. Install the Home Assistant integration
 
-- **Home Assistant 2026.11+:** [Install from Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gbyo&repository=wiimu-show-tree&category=integration).
-- **Home Assistant 2025.4–2026.10:** [Install using HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=gbyo&repository=wiimu-show-tree&category=integration) (requires [HACS](https://hacs.xyz)).
+- **Home Assistant 2026.11+:** Search for **WiiMu Show Tree** in Marketplace once the catalog submission is accepted. Until then, or if it isn't listed, [open the repository directly in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gbyo&repository=wiimu-show-tree&category=integration).
+- **Home Assistant 2025.4–2026.10:** Search for **WiiMu Show Tree** in [HACS](https://hacs.xyz) once listed, or [open the repository directly in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=gbyo&repository=wiimu-show-tree&category=integration).
 
 Select **Download** and restart Home Assistant.
 
@@ -75,11 +75,11 @@ Multiple trees are supported. If an address changes, use **Reconfigure**, or let
 | Entity | Features |
 | --- | --- |
 | `light` | Power and effect selection |
-| `select` | Effect selector; inactive while the tree is off |
+| `select` | Effect selector; selecting a mode turns on the tree |
 | `binary_sensor` | Connectivity diagnostic |
 | `sensor` | Network address |
 
-The effect selector can be used separately in automations, dashboards, and HomeKit Bridge.
+The effect selector can be used separately in Home Assistant automations and dashboards.
 
 ### Lighting effects
 
@@ -117,7 +117,7 @@ Replace the example entity ID with the one assigned to your tree.
 - The controller has no verified command for reading its current power state or effect. Home Assistant uses assumed state; commands sent from the physical remote will not update the entity.
 - Brightness adjustment, arbitrary RGB colors, and audio playback controls are not supported.
 - The integration can restore the last effect when turning on the tree, and optionally checks reachability every minute. Both options are configurable.
-- The Home Assistant light can be exposed to Apple Home through [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/). For effects, expose the selector or create Home Assistant scenes/scripts.
+- The Home Assistant light can be exposed to Apple Home through [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/). HomeKit does not expose the preset effects; create Home Assistant scenes or scripts for individual modes and expose those through HomeKit Bridge instead.
 
 For timers, audio compatibility, automatic address recovery and native Repairs, see [Home Assistant integration behavior](docs/NATIVE_HOME_ASSISTANT.md).
 

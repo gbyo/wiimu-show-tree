@@ -67,7 +67,7 @@ To reduce the risk:
   listens on `127.0.0.1` only, on a random port, behind a token that changes
   every launch. It also checks the Host header to block DNS rebinding.
 - **Safe command construction.** Network names and passwords are validated
-  and shell-quoted, and names the tree's firmware can't store are refused.
+  and shell-quoted, and network names outside the setup utility's conservative compatibility rules are refused.
 - **Reversible, explicit changes.** Show Tree Connect backs up the tree's
   previous Wi-Fi settings and can restore them. It never turns off the
   factory access point or Telnet, because they are the tree's only recovery
@@ -76,7 +76,8 @@ To reduce the risk:
   binaries or apps are redistributed.
 
 The integration's diagnostics download redacts the tree's address, identifier
-and name.
+and name. Unexpected UDP responses are recorded only as byte lengths, never
+as response contents.
 
 ## Scope
 

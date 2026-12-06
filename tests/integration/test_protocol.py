@@ -149,7 +149,11 @@ async def test_ephemeral_source_port(tree: SimTree) -> None:
 
 async def test_tcp_reachable(tree: SimTree) -> None:
     """Reachability opens and closes a TCP connection only."""
-    assert await async_tcp_reachable("127.0.0.1", tree.ports["web"], connect_seconds=1)
+    peers: list[str] = []
+    assert await async_tcp_reachable(
+        "127.0.0.1", tree.ports["web"], connect_seconds=1, on_peer=peers.append
+    )
+    assert peers == ["127.0.0.1"]
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         free = s.getsockname()[1]

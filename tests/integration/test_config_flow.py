@@ -391,6 +391,67 @@ async def test_zeroconf_does_not_claim_another_entries_address(
     assert other.data[CONF_HOST] == TREE_HOST_2
 
 
+async def test_zeroconf_reconciles_confirmed_swap(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, sims: dict[str, SimTree],
+    mock_tree_discovery: AsyncMock,
+) -> None:
+    """Both trees retain their registry entities when their DHCP addresses swap."""
+    from homeassistant.helpers import entity_registry as er
+
+    other = MockConfigEntry(
+        domain=DOMAIN, title="Other tree", unique_id=RAOP_ID_2,
+        data={CONF_HOST: TREE_HOST_2},
+    )
+    other.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(other.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    first_id = registry.async_get_entity_id("light", DOMAIN, f"{RAOP_ID}_light")
+    second_id = registry.async_get_entity_id("light", DOMAIN, f"{RAOP_ID_2}_light")
+    assert first_id and second_id
+    mock_tree_discovery.return_value = [
+        _candidate(TREE_HOST_2), _candidate(TREE_HOST, RAOP_ID_2)
+    ]
+    with patch(
+        "custom_components.wiimu_tree.recovery.async_tcp_reachable",
+        AsyncMock(return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_ZEROCONF},
+            data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host=TREE_HOST_2),
+        )
+    await hass.async_block_till_done()
+    assert result["reason"] == "already_configured"
+    assert loaded_entry.data[CONF_HOST] == TREE_HOST_2
+    assert other.data[CONF_HOST] == TREE_HOST
+    assert registry.async_get_entity_id("light", DOMAIN, f"{RAOP_ID}_light") == first_id
+    assert registry.async_get_entity_id("light", DOMAIN, f"{RAOP_ID_2}_light") == second_id
+    assert sims[TREE_HOST].udp_log == sims[TREE_HOST_2].udp_log == []
+
+
+async def test_zeroconf_preserves_working_hostname(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Do not replace a hostname with the IP used by its connection."""
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={CONF_HOST: "tree.lan"})
+
+    async def reachable(host, port, *, on_peer):
+        assert host == "tree.lan"
+        on_peer(TREE_HOST)
+        return True
+
+    with patch(
+        "custom_components.wiimu_tree.config_flow.async_tcp_reachable", reachable
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_ZEROCONF},
+            data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B"),
+        )
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == "tree.lan"
+
+
 async def test_zeroconf_adopts_manual_entry(hass: HomeAssistant) -> None:
     """A tree added by IP gets its stable identifier when discovered."""
     manual = MockConfigEntry(domain=DOMAIN, title="Show Tree", data={CONF_HOST: TREE_HOST})

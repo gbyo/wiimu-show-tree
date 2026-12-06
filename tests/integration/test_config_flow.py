@@ -46,14 +46,29 @@ def mock_tree_discovery():
         yield mock
 
 
-async def _start_manual(hass: HomeAssistant):
-    """Choose manual entry from the discovery-first setup form."""
+async def _finish_search(hass: HomeAssistant, result):
+    """Wait for the discovery task and follow the progress transition."""
+    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    await hass.async_block_till_done()
+    result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    if result["type"] is FlowResultType.SHOW_PROGRESS_DONE:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    return result
+
+
+async def _start_search(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
-    assert result["step_id"] == "user"
+    return await _finish_search(hass, result)
+
+
+async def _start_manual(hass: HomeAssistant):
+    """Choose manual entry from the discovery-first setup form."""
+    result = await _start_search(hass)
+    assert result["type"] is FlowResultType.MENU
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"device": "manual"}
+        result["flow_id"], {"next_step_id": "manual"}
     )
     assert result["step_id"] == "manual"
     return result
@@ -69,10 +84,8 @@ async def test_user_discovery_single(
 ) -> None:
     """A candidate can be added without entering its address."""
     mock_tree_discovery.return_value = [_candidate()]
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
-    assert result["step_id"] == "user"
+    result = await _start_search(hass)
+    assert result["step_id"] == "search_results"
     assert result["description_placeholders"]["count"] == "1"
     assert sim.udp_log == []
     result = await hass.config_entries.flow.async_configure(
@@ -96,9 +109,7 @@ async def test_user_discovery_multiple(
     mock_tree_discovery.return_value = [
         _candidate(), _candidate(TREE_HOST_2, RAOP_ID_2), _candidate()
     ]
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    result = await _start_search(hass)
     assert result["description_placeholders"]["count"] == "2"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"device": RAOP_ID_2}
@@ -117,13 +128,12 @@ async def test_user_discovery_retry(
 ) -> None:
     """Search again after an initially empty scan."""
     mock_tree_discovery.side_effect = [[], [_candidate()]]
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
-    assert result["description_placeholders"]["count"] == "0"
+    result = await _start_search(hass)
+    assert result["type"] is FlowResultType.MENU
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"device": "retry"}
+        result["flow_id"], {"next_step_id": "search"}
     )
+    result = await _finish_search(hass, result)
     assert result["description_placeholders"]["count"] == "1"
 
 
@@ -136,10 +146,8 @@ async def test_user_discovery_excludes_configured_and_ignored(
     mock_tree_discovery.return_value = [
         _candidate(), _candidate(TREE_HOST_2, RAOP_ID_2)
     ]
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
-    assert result["description_placeholders"]["count"] == "0"
+    result = await _start_search(hass)
+    assert result["type"] is FlowResultType.MENU
 
 
 # -- manual -----------------------------------------------------------

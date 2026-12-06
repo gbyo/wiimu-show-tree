@@ -95,13 +95,14 @@ async def test_timeout_after_attempts(tree: SimTree) -> None:
 
 
 async def test_malformed_reply(tree: SimTree) -> None:
-    """Garbage replies raise TreeProtocolError and are recorded (truncated)."""
-    tree.udp_reply = b"X" * 500
+    """Unexpected data is never exposed in exceptions or diagnostics."""
+    tree.udp_reply = b"private-network-data" * 20
     client = _client(tree, timeout=0.05)
-    with pytest.raises(TreeProtocolError):
+    with pytest.raises(TreeProtocolError) as err:
         await client.async_turn_off()
-    assert len(client.stats.unexpected_replies) == 1
-    assert len(client.stats.unexpected_replies[0]) < 80
+    assert client.stats.unexpected_reply_lengths == [len(tree.udp_reply)]
+    assert "private-network-data" not in str(err.value)
+    assert "private-network-data" not in repr(client.stats.as_dict())
 
 
 async def test_late_ack_not_reused(tree: SimTree) -> None:

@@ -8,7 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wiimu_tree.const import DOMAIN
 from custom_components.wiimu_tree.discovery import RaopIdentity
-from custom_components.wiimu_tree.recovery import REPAIR_AFTER, RecoveryMonitor, issue_id
+from custom_components.wiimu_tree.recovery import REDISCOVER_EVERY, REPAIR_AFTER, RecoveryMonitor, issue_id
 from custom_components.wiimu_tree.repairs import ReconnectTreeFlow
 from homeassistant.const import CONF_HOST, STATE_OFF, STATE_ON, STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant
@@ -63,6 +63,27 @@ async def test_startup_with_offline_tree(
     mock_reachable.return_value = True
     await entry.runtime_data.async_check_reachability()
     assert hass.states.get(entity_id).state == STATE_ON
+
+
+async def test_tcp_reachability_does_not_override_discovery_conflict(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_recovery_discovery: AsyncMock
+) -> None:
+    """A conflicting device is not reported connected just because TCP opens."""
+    device = loaded_entry.runtime_data
+    mock_recovery_discovery.return_value = [
+        (TREE_HOST, RaopIdentity(RAOP_ID_2, "WiiMu_AP_9F9F", "WiiMu_AP_9F9F"))
+    ]
+    for _ in range(REDISCOVER_EVERY + 2):
+        await device.async_check_reachability()
+    assert device.connectivity is False
+    assert device.available is False
+    assert loaded_entry.data[CONF_HOST] == TREE_HOST
+
+    mock_recovery_discovery.return_value = []
+    for _ in range(REDISCOVER_EVERY):
+        await device.async_check_reachability()
+    assert device.connectivity is True
+    assert device.available is True
 
 
 async def test_address_recovery_matches_only_known_tree(

@@ -341,13 +341,50 @@ async def test_identifier_migration(hass: HomeAssistant, sims: dict[str, SimTree
     ent_reg = er.async_get(hass)
     entity_id = ent_reg.async_get_entity_id(LIGHT_DOMAIN, DOMAIN, f"{entry.entry_id}_light")
     assert entity_id
+    registry = dr.async_get(hass)
+    device = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
+    other = MockConfigEntry(domain="other_test", title="Shared device")
+    other.add_to_hass(hass)
+    registry.async_get_or_create(
+        config_entry_id=other.entry_id,
+        identifiers={(DOMAIN, entry.entry_id), ("other_test", "shared")},
+    )
 
     hass.config_entries.async_update_entry(entry, unique_id=RAOP_ID)
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert ent_reg.async_get(entity_id).unique_id == f"{RAOP_ID}_light"
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert [d.identifiers for d in devices] == [{(DOMAIN, RAOP_ID)}]
+    assert len(devices) == 1
+    assert devices[0].id == device.id
+    assert devices[0].identifiers == {(DOMAIN, RAOP_ID), ("other_test", "shared")}
+    assert other.entry_id in devices[0].config_entries
+
+
+async def test_identifier_collision_keeps_existing_entity(
+    hass: HomeAssistant, sims: dict[str, SimTree]
+) -> None:
+    """Do not migrate only part of an entry or steal a colliding registry ID."""
+    entry = MockConfigEntry(domain=DOMAIN, title="Show Tree", data={CONF_HOST: TREE_HOST})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    old_id = registry.async_get_entity_id(LIGHT_DOMAIN, DOMAIN, f"{entry.entry_id}_light")
+    assert old_id is not None
+    other = MockConfigEntry(domain=DOMAIN, title="Other tree", data={CONF_HOST: TREE_HOST_2})
+    other.add_to_hass(hass)
+    collision = registry.async_get_or_create(
+        LIGHT_DOMAIN, DOMAIN, f"{RAOP_ID}_light", config_entry=other
+    )
+
+    hass.config_entries.async_update_entry(entry, unique_id=RAOP_ID)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(old_id).unique_id == f"{entry.entry_id}_light"
+    assert registry.async_get(collision.entity_id).config_entry_id == other.entry_id
+    assert hass.states.get(old_id) is not None
+    assert len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)) == 1
 
 
 async def test_diagnostics_redacted(

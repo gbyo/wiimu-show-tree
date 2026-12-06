@@ -258,6 +258,22 @@ async def test_user_flow_duplicate_host(
     assert sim.udp_log == []
 
 
+async def test_manual_duplicate_identity_sends_no_command(
+    hass: HomeAssistant, entry: MockConfigEntry, sims: dict[str, SimTree],
+    mock_identity_lookup: AsyncMock,
+) -> None:
+    """Do not test or silently redirect an existing identity at a new address."""
+    entry.add_to_hass(hass)
+    mock_identity_lookup.return_value = _candidate()[1]
+    result = await _start_manual(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: TREE_HOST_2, "test_lights": True}
+    )
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == TREE_HOST
+    assert sims[TREE_HOST_2].udp_log == []
+
+
 async def test_user_flow_second_tree(
     hass: HomeAssistant, entry: MockConfigEntry, sims: dict[str, SimTree]
 ) -> None:
@@ -343,6 +359,22 @@ async def test_zeroconf_updates_changed_address(
     assert entry.data[CONF_HOST] == "192.0.2.99"
 
 
+async def test_zeroconf_does_not_claim_another_entries_address(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """A discovery update cannot assign one address to two entries."""
+    entry.add_to_hass(hass)
+    other = MockConfigEntry(domain=DOMAIN, unique_id=RAOP_ID_2, data={CONF_HOST: TREE_HOST_2})
+    other.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF},
+        data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host=TREE_HOST_2),
+    )
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == TREE_HOST
+    assert other.data[CONF_HOST] == TREE_HOST_2
+
+
 async def test_zeroconf_adopts_manual_entry(hass: HomeAssistant) -> None:
     """A tree added by IP gets its stable identifier when discovered."""
     manual = MockConfigEntry(domain=DOMAIN, title="Show Tree", data={CONF_HOST: TREE_HOST})
@@ -407,6 +439,7 @@ async def test_reconfigure_rejects_other_tree(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "different_device"
     assert loaded_entry.data[CONF_HOST] == TREE_HOST
+    assert sims[TREE_HOST_2].udp_log == []
 
 
 async def test_reconfigure_host_in_use(

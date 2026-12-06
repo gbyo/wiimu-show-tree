@@ -123,7 +123,7 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         """Use Home Assistant's native progress dialog while browsing."""
         if self._search_task is None:
             self._search_task = self.hass.async_create_task(
-                async_discover_trees(self.hass)
+                async_discover_trees(self.hass), eager_start=False
             )
         if not self._search_task.done():
             return self.async_show_progress(

@@ -51,4 +51,4 @@ MANUFACTURER: Final = "Holiday Living"
 MODEL: Final = "Show Tree (WiiMu-A02)"
 
 # Where users download Show Tree Connect, the Wi-Fi setup app.
-SETUP_APP_URL: Final = "https://github.com/gbyo/wiimu-show-tree#set-up-the-trees-wi-fi"
+SETUP_APP_URL: Final = "https://github.com/gbyo/wiimu-show-tree#1-connect-the-tree-to-wi-fi"

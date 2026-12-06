@@ -1,0 +1,29 @@
+blueprint:
+  name: Show Tree - turn off when a timer finishes
+  description: Turn off a Show Tree when a Home Assistant Timer helper finishes.
+  domain: automation
+  input:
+    countdown:
+      name: Timer
+      description: A Timer helper created in Settings > Devices & services > Helpers.
+      selector:
+        entity:
+          filter:
+            - domain: timer
+    tree:
+      name: Show Tree light
+      selector:
+        entity:
+          filter:
+            - domain: light
+              integration: wiimu_tree
+triggers:
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: !input countdown
+actions:
+  - action: light.turn_off
+    target:
+      entity_id: !input tree
+mode: single

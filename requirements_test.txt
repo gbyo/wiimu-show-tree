@@ -1,0 +1,3 @@
+# Integration tests (latest Home Assistant). CI also runs the minimum release:
+#   pytest-homeassistant-custom-component==0.13.235  (Home Assistant 2025.4.3)
+pytest-homeassistant-custom-component

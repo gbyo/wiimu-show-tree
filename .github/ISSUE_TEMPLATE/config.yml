@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/gbyo/wiimu-show-tree/security/advisories/new
+    about: Please don't open public issues for vulnerabilities.
+  - name: Questions and ideas
+    url: https://github.com/gbyo/wiimu-show-tree/discussions
+    about: Ask how to set something up or share what you built.

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Show Tree Connect">
+  <rect width="64" height="64" rx="13" fill="#1F2429"/>
+  <path d="M27.76 15.76a6 6 0 0 1 8.48 0M24.22 12.22a11 11 0 0 1 15.56 0" fill="none" stroke="#F0B429" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M32 20 43 34h-5l9 12H17l9-12h-5z" fill="#FFFFFF"/>
+  <rect x="29" y="46" width="6" height="6" fill="#FFFFFF"/>
+</svg>

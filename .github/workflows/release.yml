@@ -1,0 +1,125 @@
+# Builds Show Tree Connect for every platform and prepares a DRAFT GitHub
+# release for a version tag (vX.Y.Z). A maintainer reviews the draft and
+# publishes it; publishing is what makes the version available in the Home
+# Assistant Marketplace and HACS.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build, e.g. v1.0.0"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Versions match the tag
+        id: v
+        run: |
+          version="${TAG#v}"
+          manifest=$(python3 -c "import json;print(json.load(open('custom_components/wiimu_tree/manifest.json'))['version'])")
+          app=$(python3 -c "import re;print(re.search(r'__version__ = \"(.+)\"', open('setup_assistant/src/wiimu_setup/__init__.py').read())[1])")
+          pkg=$(python3 -c "import tomllib;print(tomllib.load(open('setup_assistant/pyproject.toml','rb'))['project']['version'])")
+          win=$(sed -n "s/.*StringStruct('ProductVersion', '\(.*\)').*/\1/p" setup_assistant/packaging/windows_version.txt)
+          echo "tag=$version manifest=$manifest app=$app package=$pkg windows=$win"
+          test "$version" = "$manifest"
+          test "$version" = "$app"
+          test "$version" = "$pkg"
+          test "$version" = "$win"
+          grep -q "^## \[$version\]" CHANGELOG.md
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: check
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: check
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple silicon
+            os: macos-15
+            asset: ShowTreeConnect-${{ needs.check.outputs.version }}-macOS-arm64.zip
+          - name: macOS Intel
+            os: macos-15-intel
+            asset: ShowTreeConnect-${{ needs.check.outputs.version }}-macOS-x86_64.zip
+          - name: Windows
+            os: windows-latest
+            asset: ShowTreeConnect-${{ needs.check.outputs.version }}-Windows-x64.zip
+          - name: Linux
+            os: ubuntu-22.04
+            asset: show-tree-connect-${{ needs.check.outputs.version }}-linux-x86_64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build tools
+        run: python -m pip install ./setup_assistant "pyinstaller==6.*"
+      - name: Build
+        run: pyinstaller setup_assistant/packaging/show_tree_connect.spec --noconfirm
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent "dist/Show Tree Connect.app" "${{ matrix.asset }}"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path "dist/Show Tree Connect" -DestinationPath "${{ matrix.asset }}"
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: tar -C dist -czf "${{ matrix.asset }}" show-tree-connect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  draft:
+    needs: [check, tests, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Integration archive (for manual installs)
+        run: |
+          (cd custom_components && zip -r "../assets/wiimu_tree-${{ needs.check.outputs.version }}.zip" wiimu_tree -x '*/__pycache__/*')
+      - name: Checksums
+        run: (cd assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Release notes from CHANGELOG
+        run: python3 scripts/release_notes.py "${{ needs.check.outputs.version }}" > notes.md
+      - name: Create draft release (maintainer publishes after review)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" assets/* \
+            --draft \
+            --verify-tag \
+            --title "WiiMu Show Tree $TAG" \
+            --notes-file notes.md

@@ -1,0 +1,29 @@
+{
+  "domain": "wiimu_tree",
+  "name": "WiiMu Show Tree",
+  "categories": [
+    "lighting"
+  ],
+  "codeowners": [
+    "@gbyo"
+  ],
+  "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
+  "dependencies": [
+    "zeroconf"
+  ],
+  "documentation": "https://github.com/gbyo/wiimu-show-tree",
+  "integration_type": "device",
+  "iot_class": "assumed_state",
+  "issue_tracker": "https://github.com/gbyo/wiimu-show-tree/issues",
+  "requirements": [],
+  "version": "1.0.0",
+  "zeroconf": [
+    {
+      "type": "_raop._tcp.local.",
+      "name": "*wiimu_ap_*"
+    }
+  ]
+}

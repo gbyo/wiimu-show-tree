@@ -1,0 +1,69 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Ruff
+        run: uvx ruff@0.17.6 check .
+      - name: JSON is valid and sorted where required
+        run: |
+          python3 -m json.tool hacs.json > /dev/null
+          python3 -m json.tool custom_components/wiimu_tree/manifest.json > /dev/null
+          python3 -m json.tool custom_components/wiimu_tree/translations/en.json > /dev/null
+      - name: No personal addresses or secrets in the repository
+        run: python3 scripts/check_privacy.py
+
+  integration:
+    name: Integration (HA ${{ matrix.label }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported release (hacs.json "homeassistant").
+          - label: "2025.4 (minimum)"
+            python: "3.13"
+            harness: "pytest-homeassistant-custom-component==0.13.235"
+          - label: "latest"
+            python: "3.14"
+            harness: "pytest-homeassistant-custom-component"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: uv pip install --system "${{ matrix.harness }}"
+        env:
+          UV_SYSTEM_PYTHON: "1"
+      - name: Run integration tests
+        run: python -m pytest tests/integration -q
+
+  assistant:
+    name: Show Tree Connect (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: python -m pip install pytest pytest-asyncio zeroconf
+      - name: Run assistant and simulator tests
+        run: python -m pytest tests/assistant -q -p no:homeassistant

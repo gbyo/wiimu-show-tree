@@ -1,0 +1,57 @@
+# Changelog
+
+All notable changes are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). The integration and Show Tree
+Connect share one version number.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-05
+
+First public release.
+
+### Integration (`wiimu_tree`)
+
+- Local control of Holiday Living Show Tree (WiiMu-A02) lights over UDP port
+  48899: on, off and 12 effects. No cloud account and no telemetry.
+- A light entity with an effect list, plus an "Effect" select entity so
+  HomeKit Bridge and other voice assistants can choose effects.
+- UI setup with a connection test, automatic discovery of trees that are on
+  your network (`_raop._tcp` names containing `WiiMu_AP_`), multiple trees,
+  reconfiguration, and IP address changes picked up from discovery.
+- Commands are serialized per tree, retried when the tree does not answer
+  `OK`, and reported as errors when it never does.
+- Assumed state: the tree cannot report whether it is on or which effect is
+  showing, so Home Assistant shows the last command it sent and keeps it
+  across restarts.
+- Optional reachability check (TCP connect to the tree's web port once a
+  minute) that marks the tree unavailable after three misses.
+- Diagnostics with addresses and identifiers redacted.
+
+### Show Tree Connect (setup assistant)
+
+- Native-style desktop app for macOS, Windows and Linux that moves a tree from
+  its `WiiMu_AP_XXXX` setup network onto your Wi-Fi without a terminal.
+- Checks that the device is a compatible Show Tree before changing anything.
+- Lists nearby networks with signal and security, validates the network name,
+  and converts passwords that the tree's startup script cannot store safely
+  into a pre-computed key.
+- Joins the network live first, saves the settings only after the tree has an
+  address, verifies what was saved, and keeps a backup it can restore.
+- Finds the tree on your Wi-Fi afterwards and links to the integration in the
+  Home Assistant Marketplace.
+- Runs only while open. Stays on your computer: no accounts, uploads or
+  analytics.
+
+### Known limitations
+
+- Only the effects "Steady warm white" (7) and "Multicolor" (8) have been
+  checked on real hardware. See `docs/HARDWARE_QUALIFICATION.md`.
+- Network names with spaces or symbols cannot be stored by the tree's
+  firmware and are refused with an explanation.
+- The setup channel uses the tree's legacy, unencrypted Telnet service. See
+  `SECURITY.md`.
+
+[Unreleased]: https://github.com/gbyo/wiimu-show-tree/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/gbyo/wiimu-show-tree/releases/tag/v1.0.0

@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in the integration or Show Tree Connect doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Don't paste Wi-Fi passwords, IP addresses or
+        device identifiers from your home.** The integration's diagnostics
+        file hides them. Show Tree Connect's Support Info removes passwords,
+        but can still show your network's name and the tree's address, so
+        edit those out.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Which part?
+      options:
+        - Home Assistant integration
+        - Show Tree Connect (Wi-Fi setup app)
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Integration version (Settings → Devices & services → WiiMu Show Tree) or Show Tree Connect version (`app_version` in its Support Info).
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version (integration only)
+      placeholder: "2026.12.0"
+  - type: input
+    id: os
+    attributes:
+      label: Computer operating system (Show Tree Connect only)
+      placeholder: "macOS 15.2 / Windows 11 24H2 / Ubuntu 24.04"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics or support info
+      description: |
+        Integration: Settings → Devices & services → WiiMu Show Tree → ⋮ → Download diagnostics.
+        Show Tree Connect: click "Support Info" in the sidebar and copy the text.
+        Please read it before pasting and remove anything you're not comfortable sharing.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I checked that this report contains no Wi-Fi passwords or personal network details.
+          required: true

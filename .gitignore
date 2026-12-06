@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+.DS_Store
+# Never commit captures, logs or configs from real hardware.
+*.pcap
+*.pcapng
+captures/
+support-log*.txt
+.env

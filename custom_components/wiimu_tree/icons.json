@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "light": {
+      "tree": {
+        "default": "mdi:pine-tree"
+      }
+    },
+    "select": {
+      "effect": {
+        "default": "mdi:creation"
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wiimu-show-tree-setup"
+version = "1.0.0"
+description = "Wi-Fi setup assistant for Holiday Living Show Tree (WiiMu-A02) Christmas trees"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "zeroconf>=0.132",
+  # Native window on macOS and Windows; Linux uses a browser app window.
+  "pywebview>=5.3; sys_platform != 'linux'",
+]
+
+[project.scripts]
+show-tree-connect = "wiimu_setup.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"wiimu_setup.web" = ["*.html", "*.js", "*.css", "*.png", "*.svg"]

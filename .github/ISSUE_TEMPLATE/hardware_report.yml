@@ -1,0 +1,43 @@
+name: Hardware report
+description: Tell us how a tree behaves — confirmed effects, a different model, or a firmware version we haven't seen.
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hardware reports are how features move from "known from the original
+        app" to "verified". The checklist in
+        [docs/HARDWARE_QUALIFICATION.md](https://github.com/gbyo/wiimu-show-tree/blob/main/docs/HARDWARE_QUALIFICATION.md)
+        lists what to test. **Leave out IP addresses, MAC addresses and Wi-Fi details.**
+  - type: input
+    id: model
+    attributes:
+      label: Tree model and item number
+      description: From the box or manual, e.g. "7.5 ft 12-Function Show Tree, item 0476153, model W14L0244".
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: If you know it, e.g. WiiMu.1.2.1246. Show Tree Connect's Support Info lists the kernel and BusyBox versions, which also help.
+  - type: input
+    id: setup_ssid
+    attributes:
+      label: Setup network name pattern
+      description: For example "WiiMu_AP_" followed by 4 characters, or "Show Tree". Replace the unique characters with X.
+  - type: textarea
+    id: effects
+    attributes:
+      label: Effects checked
+      description: For each effect number you tried, describe what the lights actually did.
+      placeholder: |
+        1 · Music reactive — ...
+        3 · Steady white, cascading colors — ...
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: Setup results, reconnect times after a power cut, remote-control interactions, etc.

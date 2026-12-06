@@ -9,6 +9,11 @@
       "effect": {
         "default": "mdi:creation"
       }
+    },
+    "sensor": {
+      "address": {
+        "default": "mdi:ip-network-outline"
+      }
     }
   }
 }

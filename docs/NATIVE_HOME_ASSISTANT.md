@@ -7,13 +7,15 @@ There is no custom dashboard or frontend extension.
 ## Device page
 
 The light and effect selector use the same device registry entry. Connectivity
-is a diagnostic binary sensor; it is unknown until the first successful check
-or command and reports disconnected after three consecutive failed probes.
+is a diagnostic binary sensor. It checks reachability at setup, then every
+minute. After a successful check, three consecutive misses are required
+before reporting disconnected.
 If reachability checks are disabled, this diagnostic is unavailable.
 
-The optional Network address sensor is disabled by default because the address
-rarely changes and should not be recorded unnecessarily. It can be enabled
-from the device's entity list. The device page also links to the tree's local
+The Network address sensor is enabled by default for new installations.
+Existing installations may need to enable it once in the device's entity
+list; user-disabled entities remain disabled. The sensor shows the configured
+address even when the tree is offline. The device page also links to the tree's local
 legacy web interface; that interface is HTTP and is not secured by Home
 Assistant. See [Security](../SECURITY.md).
 

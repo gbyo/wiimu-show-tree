@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_REAPPLY_EFFECT,
     DOMAIN,
     SETUP_APP_URL,
+    WEB_PORT,
 )
 from .discovery import (
     RaopIdentity,
@@ -40,7 +41,9 @@ from .protocol import (
     TreeConnectionError,
     TreeError,
     TreeProtocolError,
+    async_tcp_reachable,
 )
+from .recovery import async_reconcile_address
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -255,15 +258,28 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="not_ipv4")
 
         await self.async_set_unique_id(identity.device_id)
-        # Do not redirect an existing identity to another configured address.
         entries = self._async_current_entries(include_ignore=False)
-        if any(
-            entry.data.get(CONF_HOST) == host and entry.unique_id != identity.device_id
-            for entry in entries
-        ) and any(
-            entry.unique_id == identity.device_id for entry in entries
-        ):
-            return self.async_abort(reason="already_configured")
+        existing = next(
+            (entry for entry in entries if entry.unique_id == identity.device_id),
+            None,
+        )
+        if existing is not None:
+            saved_host = existing.data[CONF_HOST]
+            if not usable_ipv4(saved_host):
+                peers: list[str] = []
+                if await async_tcp_reachable(
+                    saved_host, WEB_PORT, on_peer=peers.append
+                ) and host in peers:
+                    return self.async_abort(reason="already_configured")
+            if any(
+                entry.data.get(CONF_HOST) == host and entry.entry_id != existing.entry_id
+                for entry in entries
+            ):
+                # A single announcement is not enough to overwrite another
+                # tree's address. Verify the complete move chain first.
+                candidates = await async_discover_trees(self.hass)
+                await async_reconcile_address(self.hass, existing, host, candidates)
+                return self.async_abort(reason="already_configured")
         # Follows a tree whose DHCP address changed.
         self._abort_if_unique_id_configured(updates={CONF_HOST: host})
 

@@ -19,6 +19,7 @@ command from being mistaken for the acknowledgement of the next one.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, field
 import logging
@@ -232,7 +233,10 @@ class TreeClient:
         await self.async_send(choice_command(number))
 
 
-async def async_tcp_reachable(host: str, port: int, connect_seconds: float = 3.0) -> bool:
+async def async_tcp_reachable(
+    host: str, port: int, connect_seconds: float = 3.0,
+    *, on_peer: Callable[[str], None] | None = None,
+) -> bool:
     """Return True if a TCP connection to ``host:port`` opens.
 
     The connection is closed immediately without sending any data, so it
@@ -244,7 +248,10 @@ async def async_tcp_reachable(host: str, port: int, connect_seconds: float = 3.0
         )
     except (OSError, TimeoutError):
         return False
+    peer = writer.get_extra_info("peername")
     writer.close()
+    if on_peer is not None and peer:
+        on_peer(peer[0])
     with contextlib.suppress(OSError, TimeoutError):
         await asyncio.wait_for(writer.wait_closed(), 1)
     return True

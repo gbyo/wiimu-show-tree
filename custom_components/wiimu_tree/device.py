@@ -16,6 +16,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import EFFECT_NUMBERS, WEB_PORT
+from .discovery import usable_ipv4
 from .protocol import TreeClient, TreeError, async_tcp_reachable
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ class TreeDevice:
         check_reachability: bool,
         client: TreeClient | None = None,
         registry_key: str | None = None,
-        identity_matches: Callable[[], Awaitable[bool]] | None = None,
+        identity_matches: Callable[[str | None], Awaitable[bool]] | None = None,
         after_probe: Callable[[bool, int], Awaitable[None]] | None = None,
         on_connected: Callable[[], None] | None = None,
     ) -> None:
@@ -114,9 +115,19 @@ class TreeDevice:
         # A command acknowledgement is newer evidence than an in-flight
         # probe. Serialize the reachability observation with commands.
         async with self._operation_lock:
-            reachable = await async_tcp_reachable(self.host, WEB_PORT)
+            peer = self.host if usable_ipv4(self.host) else None
+            if peer is None and self._identity_matches is not None:
+                def capture_peer(address: str) -> None:
+                    nonlocal peer
+                    peer = address
+
+                reachable = await async_tcp_reachable(
+                    self.host, WEB_PORT, on_peer=capture_peer
+                )
+            else:
+                reachable = await async_tcp_reachable(self.host, WEB_PORT)
             if reachable and self._identity_matches is not None:
-                reachable = await self._identity_matches()
+                reachable = await self._identity_matches(peer)
             old_connectivity = self.connectivity
             old_available = self.available
             if reachable:

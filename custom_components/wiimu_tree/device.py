@@ -121,8 +121,9 @@ class TreeDevice:
                     self._on_connected()
             else:
                 self._missed_checks += 1
-                if self._missed_checks >= UNAVAILABLE_AFTER:
+                if self.connectivity is None or self._missed_checks >= UNAVAILABLE_AFTER:
                     self.connectivity = False
+                if self._missed_checks >= UNAVAILABLE_AFTER:
                     self._set_available(False)
             if self.connectivity != old_connectivity and self.available == old_available:
                 self._notify()

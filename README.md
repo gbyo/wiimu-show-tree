@@ -77,7 +77,7 @@ Multiple trees are supported. If an address changes, use **Reconfigure**, or let
 | `light` | Power and effect selection |
 | `select` | Effect selector; inactive while the tree is off |
 | `binary_sensor` | Connectivity diagnostic |
-| `sensor` | Network address (disabled by default) |
+| `sensor` | Network address |
 
 The effect selector can be used separately in automations, dashboards, and HomeKit Bridge.
 

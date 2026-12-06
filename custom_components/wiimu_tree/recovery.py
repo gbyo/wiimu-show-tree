@@ -14,7 +14,7 @@ from .discovery import async_discover_trees
 from .protocol import async_tcp_reachable
 
 # The tree is seasonal. Short outages should never create repair issues.
-REPAIR_AFTER = 60
+REPAIR_AFTER = 24 * 60
 REDISCOVER_EVERY = 5
 
 
@@ -49,7 +49,7 @@ class RecoveryMonitor:
         self.connected()
 
     async def after_probe(self, reachable: bool, missed: int) -> None:
-        """Try the same stable identity periodically; only warn after an hour."""
+        """Try the same stable identity periodically; only warn after a day."""
         if reachable or missed < 3 or not self.active or self._lock.locked():
             return
         async with self._lock:

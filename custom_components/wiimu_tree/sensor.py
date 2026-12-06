@@ -1,4 +1,4 @@
-"""Optional address diagnostic entity."""
+"""Address diagnostic entity."""
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import EntityCategory
@@ -16,7 +16,7 @@ async def async_setup_entry(
     entry: TreeConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the optional address diagnostic."""
+    """Add the address diagnostic."""
     async_add_entities([TreeAddress(entry)])
 
 
@@ -25,7 +25,6 @@ class TreeAddress(TreeEntity, SensorEntity):
 
     _attr_translation_key = "address"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False
     _attr_assumed_state = False
 
     def __init__(self, entry: TreeConfigEntry) -> None:

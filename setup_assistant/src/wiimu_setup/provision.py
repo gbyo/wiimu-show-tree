@@ -22,9 +22,11 @@ import asyncio
 from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, field
+import ipaddress
 import logging
 import re
 
+from .lan import FACTORY_HOST
 from .survey import Network, parse_site_survey
 from .telnet import (
     TelnetAuthError,
@@ -38,7 +40,6 @@ from .validation import PskPlan, ValidationError, check_ssid, plan_psk, shell_qu
 
 _LOGGER = logging.getLogger(__name__)
 
-FACTORY_HOST = "10.10.10.254"
 NVRAM_KEYS = (
     "ApCliSsid",
     "ApCliAuthMode",
@@ -53,6 +54,7 @@ NVRAM_KEYS = (
 DEFAULT_LOGINS: list[tuple[str, str]] = [("admin", "admin")]
 
 _INET = re.compile(r"inet addr:\s*(\d{1,3}(?:\.\d{1,3}){3})")
+_MASK = re.compile(r"Mask:\s*(\d{1,3}(?:\.\d{1,3}){3})")
 _HWADDR = re.compile(r"HWaddr\s+([0-9A-Fa-f:]{17})")
 _AP = re.compile(r"Access Point:\s*([0-9A-Fa-f:]{17}|Not-Associated|Invalid)", re.IGNORECASE)
 _ESSID = re.compile(r'ESSID:"([^"]*)"')
@@ -80,6 +82,7 @@ class Timing:
     association: float = 90.0
     channel_fallback_after: float = 25.0
     dhcp: float = 60.0
+    dhcp_renew_after: float = 10.0
     poll: float = 2.0
     reconnect: float = 90.0
 
@@ -314,25 +317,94 @@ class Provisioner:
         report("joining", f"Asking the tree to join {ssid}…")
         try:
             await self._apply_runtime(ssid, plan, bssid)
-            ip, hw, route_ok = await self._wait_for_network(net, plan, report)
+            ip, hw, route_ok, channel = await self._wait_for_network(net, report)
         except ProvisionError:
             report("rolling_back", "Undoing the temporary change…")
             await self._rollback_runtime()
             raise
 
         report("saving", "Saving the settings on the tree…")
-        await self._persist(ssid, plan, net.channel)
+        await self._persist(ssid, plan, channel)
         report("verifying", "Checking the saved settings…")
-        await self.verify_saved(ssid, plan, net.channel)
+        await self.verify_saved(ssid, plan, channel)
         report("done", "Done")
         return Result(
             ssid=ssid,
-            channel=net.channel,
+            channel=channel,
             ip_address=ip,
             hw_address=hw,
             psk_mode=plan.mode,
             gateway_route=route_ok,
         )
+
+    async def repair_wifi(self, *, progress: Progress | None = None) -> Result:
+        """Reconnect to the saved network without changing its credentials."""
+        if self.info is None or not self.info.compatible:
+            raise ProvisionError("not_show_tree")
+        report = progress or (lambda code, msg: None)
+        saved = await self._read_nvram()
+        ssid = saved["ApCliSsid"]
+        if (
+            saved["ApCliEnable"] != "1"
+            or saved["ApCliAuthMode"] != "WPA2PSK"
+            or saved["ApCliEncrypType"] != "AES"
+            or not saved["ApCliWPAPSK"]
+        ):
+            raise ProvisionError("no_saved_network")
+        try:
+            check_ssid(ssid)
+            plan = plan_psk(saved["ApCliWPAPSK"], ssid)
+        except ValidationError as err:
+            raise ProvisionError("no_saved_network") from err
+        # Only repair existing supported settings. Do not substitute a new
+        # key or join another SSID as a side effect of repair.
+        if plan.value != saved["ApCliWPAPSK"] and not (
+            plan.mode == "pmk" and plan.value == saved["ApCliWPAPSK"].lower()
+        ):
+            raise ProvisionError("no_saved_network")
+        self.backup = saved
+        report("joining", "Looking for the saved Wi-Fi network…")
+        await self.scan()
+        net = self._select(ssid)
+        if not net.supported:
+            raise ProvisionError("network_unsupported", net.problem)
+        try:
+            # Retune before enabling the client. The factory AP may briefly
+            # disappear; _run reconnects the Telnet session automatically.
+            await self._run("iwpriv apcli0 set ApCliEnable=0", check=True)
+            report("channel", f"Moving the tree's radio to channel {net.channel}…")
+            await self._move_channel(net.channel)
+            await self._apply_runtime(ssid, plan, None)
+            ip, hw, route_ok, channel = await self._wait_for_network(net, report)
+        except (ProvisionError, TelnetError):
+            report("rolling_back", "Restoring the previous settings…")
+            await self._rollback_runtime()
+            raise
+        # Only the channel needs to change in persistent storage.
+        report("saving", "Saving the updated Wi-Fi channel…")
+        try:
+            await self._nvram_set("ApCliChannel", str(channel))
+        except (ProvisionError, TelnetError) as err:
+            raise ProvisionError("save_failed") from err
+        report("verifying", "Checking the saved settings…")
+        if await self._read_nvram() != {**saved, "ApCliChannel": str(channel)}:
+            raise ProvisionError("verify_failed", "channel")
+        report("done", "Done")
+        return Result(ssid, channel, ip, hw, plan.mode, route_ok)
+
+    async def _move_channel(self, channel: int) -> None:
+        """Retune the radio, then check it even if Telnet was disconnected."""
+        before = _CHANNEL.search(await self._run("iwconfig ra0"))
+        if before and int(before.group(1)) == channel:
+            return
+        try:
+            await self._run(f"iwpriv ra0 set Channel={channel}", check=True)
+        except (TelnetClosedError, TelnetTimeoutError):
+            # The channel change itself can interrupt the acknowledgement.
+            await self.shell.close()
+        after = _CHANNEL.search(await self._run("iwconfig ra0"))
+        if not after or int(after.group(1)) != channel:
+            raise ProvisionError("command_failed", "iwpriv")
 
     async def _apply_runtime(self, ssid: str, plan: PskPlan, bssid: str | None) -> None:
         q_ssid = shell_quote(f"ApCliSsid={ssid}")
@@ -357,8 +429,8 @@ class Provisioner:
             await self._run(command, secrets_=secrets_)
 
     async def _wait_for_network(
-        self, net: Network, plan: PskPlan, report: Progress
-    ) -> tuple[str, str, bool]:
+        self, net: Network, report: Progress
+    ) -> tuple[str, str, bool, int]:
         """Wait for association, then for a DHCP address.
 
         The tree has one radio: when it joins a network on another channel,
@@ -403,29 +475,79 @@ class Provisioner:
                 channel_set = True
                 report("channel", f"Moving the tree's radio to channel {net.channel}…")
                 with contextlib.suppress(TelnetError, ProvisionError):
-                    await self._run(f"iwpriv ra0 set Channel={int(net.channel)}")
+                    await self._run("iwpriv apcli0 set ApCliEnable=0")
+                    await self._move_channel(net.channel)
+                    await self._run("iwpriv apcli0 set ApCliEnable=1")
             await asyncio.sleep(self.timing.poll)
         if not associated:
             raise ProvisionError("association_timeout")
 
         report("dhcp", "Connected. Waiting for your router to give the tree an address…")
-        deadline = loop.time() + self.timing.dhcp
+        start = loop.time()
+        deadline = start + self.timing.dhcp
+        renewed = False
         while loop.time() < deadline:
             try:
                 out = await self._run("ifconfig apcli0")
+                routes = await self._run("route -n")
+                wireless = await self._run("iwconfig apcli0")
             except (TelnetError, ProvisionError):
                 await asyncio.sleep(self.timing.poll)
                 continue
-            if m := _INET.search(out):
-                hw = _HWADDR.search(out)
-                routes = await self._run("route")
-                route_ok = any(
-                    line.split()[:1] in (["default"], ["0.0.0.0"]) and line.endswith("apcli0")
-                    for line in routes.splitlines()
+            if (m := _INET.search(out)) and (mask := _MASK.search(out)):
+                ip = m.group(1)
+                try:
+                    addr = ipaddress.IPv4Address(ip)
+                    subnet = ipaddress.IPv4Network((ip, mask.group(1)), strict=False)
+                except ValueError:
+                    subnet = None
+                else:
+                    if (
+                        addr.is_unspecified or addr.is_loopback or addr.is_link_local
+                        or addr.is_multicast or ip == FACTORY_HOST
+                    ):
+                        subnet = None
+                rows = [line.split() for line in routes.splitlines()]
+                # A leftover IPv4 address alone is not proof of DHCP.
+                # Require its directly connected subnet route on apcli0.
+                local_route = subnet is not None and any(
+                    len(row) >= 8 and row[-1] == "apcli0"
+                    and row[0] == str(subnet.network_address)
+                    and row[2] == str(subnet.netmask) and "U" in row[3]
+                    for row in rows
                 )
-                return m.group(1), hw.group(1).lower() if hw else "", route_ok
+                ap, essid, ch = _AP.search(wireless), _ESSID.search(wireless), _CHANNEL.search(wireless)
+                if (
+                    local_route and ap and ":" in ap.group(1) and essid
+                    and essid.group(1) == net.ssid and ch and 1 <= int(ch.group(1)) <= 14
+                ):
+                    hw = _HWADDR.search(out)
+                    route_ok = any(
+                        row[:1] in (["default"], ["0.0.0.0"]) and row[-1] == "apcli0"
+                        for row in rows
+                    )
+                    return ip, hw.group(1).lower() if hw else "", route_ok, int(ch.group(1))
+            if not renewed and loop.time() - start >= self.timing.dhcp_renew_after:
+                renewed = True
+                report("dhcp", "Requesting a fresh address from your router…")
+                await self._renew_dhcp()
             await asyncio.sleep(self.timing.poll)
         raise ProvisionError("dhcp_timeout")
+
+    async def _renew_dhcp(self) -> None:
+        """Ask the existing uplink DHCP client to renew; do not start a duplicate."""
+        with contextlib.suppress(TelnetError, ProvisionError):
+            for line in (await self._run("ps")).splitlines():
+                fields = line.split()
+                if not fields or not fields[0].isdigit() or int(fields[0]) <= 1:
+                    continue
+                for i, field in enumerate(fields):
+                    if field.rsplit("/", 1)[-1] == "udhcpc" and any(
+                        fields[j:j + 2] == ["-i", "apcli0"] or fields[j] == "-iapcli0"
+                        for j in range(i + 1, len(fields))
+                    ):
+                        await self._run(f"kill -USR1 {int(fields[0])}")
+                        return
 
     async def _rollback_runtime(self) -> None:
         """Return the radio to its saved configuration (NVRAM untouched)."""
@@ -434,6 +556,11 @@ class Provisioner:
             if self.backup and self.backup.get("ApCliEnable") == "1":
                 saved = self.backup
                 psk = saved.get("ApCliWPAPSK", "")
+                channel = saved.get("ApCliChannel", "")
+                if channel.isdigit() and 1 <= int(channel) <= 14:
+                    current = _CHANNEL.search(await self._run("iwconfig ra0"))
+                    if current and int(current.group(1)) != int(channel):
+                        await self._move_channel(int(channel))
                 for command, secrets_ in (
                     (f"iwpriv apcli0 set ApCliAuthMode={shell_quote(saved.get('ApCliAuthMode', ''))}", None),
                     (f"iwpriv apcli0 set ApCliEncrypType={shell_quote(saved.get('ApCliEncrypType', ''))}", None),

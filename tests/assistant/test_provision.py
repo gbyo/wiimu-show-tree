@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import logging
 
 import pytest
@@ -308,3 +309,53 @@ async def test_telnet_markers_not_confused_by_echo(tree: SimTree) -> None:
     with pytest.raises(ValueError):
         await shell.run("echo a\nreboot")
     await shell.close()
+
+
+async def test_repair_wifi_after_router_channel_change(
+    prov: Provisioner, tree: SimTree, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Repair the saved network after a real channel mismatch and DHCP stall."""
+    await prov.identify()
+    await prov.scan()
+    await prov.provision(HOME.ssid, HOME.password)
+    before = dict(tree.nvram)
+    tree.networks[0] = replace(HOME, channel=11)
+    tree.auto_channel_follow = False
+    await tree.reboot()
+    await asyncio.sleep(0.3)
+    assert tree.associated is None
+    tree.dhcp_needs_renewal = True
+    await prov.identify()
+    result = await prov.repair_wifi()
+    assert result.channel == 11
+    assert result.ip_address
+    assert tree.associated is not None
+    assert tree.nvram == {**before, "ApCliChannel": "11"}
+    assert any("kill -USR1 138" in line for line in tree.shell_log)
+    assert HOME.password not in caplog.text
+    assert HOME.password not in "\n".join(prov.shell.transcript)
+    await tree.reboot()
+    await asyncio.sleep(0.4)
+    assert tree.associated is not None and tree.apcli_ip
+
+
+async def test_repair_does_not_save_without_subnet_route(prov: Provisioner, tree: SimTree) -> None:
+    await prov.identify()
+    await prov.scan()
+    await prov.provision(HOME.ssid, HOME.password)
+    before = dict(tree.nvram)
+    tree.networks[0] = replace(HOME, channel=11)
+    tree.missing_subnet_route = True
+    with pytest.raises(ProvisionError) as err:
+        await prov.repair_wifi()
+    assert err.value.code == "dhcp_timeout"
+    assert tree.nvram == before
+
+
+async def test_repair_without_saved_network(prov: Provisioner, tree: SimTree) -> None:
+    await prov.identify()
+    before = dict(tree.nvram)
+    with pytest.raises(ProvisionError) as err:
+        await prov.repair_wifi()
+    assert err.value.code == "no_saved_network"
+    assert tree.nvram == before

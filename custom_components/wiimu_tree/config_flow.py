@@ -33,6 +33,7 @@ from .discovery import (
     RaopIdentity,
     async_discover_trees,
     async_lookup_raop_identity,
+    discovery_ipv4,
     parse_raop_name,
     usable_ipv4,
 )
@@ -139,7 +140,11 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         configured_hosts = {entry.data.get(CONF_HOST) for entry in entries}
         self._candidates = {}
         for host, identity in self._search_task.result():
-            if identity.device_id not in configured_ids and host not in configured_hosts:
+            if (
+                discovery_ipv4(host)
+                and identity.device_id not in configured_ids
+                and host not in configured_hosts
+            ):
                 self._candidates.setdefault(identity.device_id, (host, identity))
         return self.async_show_progress_done(next_step_id="search_results")
 
@@ -251,11 +256,18 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle a WiiMu AirPlay advertisement."""
         identity = parse_raop_name(discovery_info.name)
-        host = str(discovery_info.ip_address)
         if identity is None or not identity.is_wiimu:
             return self.async_abort(reason="not_wiimu_device")
-        if not usable_ipv4(host):
+        # The module can advertise its always-on factory AP alongside its LAN
+        # address. Prefer the primary address only if it is a LAN address.
+        addresses = list(dict.fromkeys(
+            str(address) for address in (
+                discovery_info.ip_address, *discovery_info.ip_addresses
+            ) if discovery_ipv4(str(address))
+        ))
+        if not addresses:
             return self.async_abort(reason="not_ipv4")
+        host = addresses[0]
 
         await self.async_set_unique_id(identity.device_id)
         entries = self._async_current_entries(include_ignore=False)
@@ -265,23 +277,27 @@ class TreeConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         if existing is not None:
             saved_host = existing.data[CONF_HOST]
+            if saved_host in addresses:
+                return self.async_abort(reason="already_configured")
             if not usable_ipv4(saved_host):
                 peers: list[str] = []
                 if await async_tcp_reachable(
                     saved_host, WEB_PORT, on_peer=peers.append
-                ) and host in peers:
+                ) and any(peer in addresses for peer in peers):
                     return self.async_abort(reason="already_configured")
-            if any(
-                entry.data.get(CONF_HOST) == host and entry.entry_id != existing.entry_id
-                for entry in entries
-            ):
-                # A single announcement is not enough to overwrite another
-                # tree's address. Verify the complete move chain first.
-                candidates = await async_discover_trees(self.hass)
-                await async_reconcile_address(self.hass, existing, host, candidates)
-                return self.async_abort(reason="already_configured")
-        # Follows a tree whose DHCP address changed.
-        self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+            # A single advertisement is insufficient to move an existing
+            # entry. Reconcile only a unique, reachable LAN address, including
+            # confirmed swaps, and leave ambiguous or stale records alone.
+            candidates = await async_discover_trees(self.hass)
+            for candidate, candidate_identity in candidates:
+                if (
+                    candidate_identity.device_id == existing.unique_id
+                    and candidate in addresses
+                    and await async_reconcile_address(self.hass, existing, candidate, candidates)
+                ):
+                    break
+            return self.async_abort(reason="already_configured")
+        self._abort_if_unique_id_configured()
 
         # A tree added by address before it was discovered: adopt the stable
         # identifier instead of offering it again.

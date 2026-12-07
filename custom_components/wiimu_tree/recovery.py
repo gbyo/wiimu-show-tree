@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN, WEB_PORT
-from .discovery import RaopIdentity, async_discover_trees, usable_ipv4
+from .discovery import RaopIdentity, async_discover_trees, discovery_ipv4, usable_ipv4
 from .protocol import async_tcp_reachable
 
 # The tree is seasonal. Short outages should never create repair issues.
@@ -38,6 +38,7 @@ async def async_reconcile_address(
     another uniquely advertised, reachable address. A chain may close into
     a swap. Do not move manual entries without a stable identity.
     """
+    candidates = [(address, identity) for address, identity in candidates if discovery_ipv4(address)]
     entries = {
         item.entry_id: item
         for item in hass.config_entries.async_entries(DOMAIN)
@@ -52,7 +53,7 @@ async def async_reconcile_address(
     moves: dict[str, str] = {}
     current, target = entry, host
     while True:
-        if not current.unique_id or not usable_ipv4(target):
+        if not current.unique_id or not discovery_ipv4(target):
             return False
         if current.entry_id != entry.entry_id and not usable_ipv4(
             str(current.data.get(CONF_HOST))
@@ -128,7 +129,11 @@ class RecoveryMonitor:
         self._reachable_probes += 1
         if self._reachable_probes % REDISCOVER_EVERY == 0:
             host = peer
-            candidates = await async_discover_trees(self.hass)
+            candidates = [
+                (address, identity)
+                for address, identity in await async_discover_trees(self.hass)
+                if discovery_ipv4(address)
+            ]
             same_at_host = any(
                 address == host and identity.device_id == self.entry.unique_id
                 for address, identity in candidates

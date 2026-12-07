@@ -7,6 +7,20 @@ Connect share one version number.
 
 ## [Unreleased]
 
+### Added
+
+- Repair a saved Wi-Fi connection in Show Tree Connect without re-entering
+  the password, including after the router changes its 2.4 GHz channel.
+
+### Fixed
+
+- Never use the tree's shared factory setup address for automatic LAN
+  discovery. Verify address changes before replacing existing Home Assistant
+  config entries, and keep their entities and automations intact.
+- Select reachable LAN addresses in Show Tree Connect.
+- Wait for an associated Wi-Fi client and its connected subnet route before
+  saving settings, and request DHCP renewal if the existing client stalls.
+
 ## [1.1.1] - 2026-12-05
 
 ### Fixed

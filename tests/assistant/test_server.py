@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from dataclasses import replace
 import http.client
 import json
 import logging
@@ -183,3 +184,28 @@ def test_quit(running) -> None:
     app, port, _ = running
     call(app, port, "quit")
     assert app.stopping.is_set()
+
+
+def test_repair_wifi_api(running) -> None:
+    app, port, tree = running
+    call(app, port, "connect")
+    call(app, port, "scan")
+    job_id = call(app, port, "provision", {"ssid": HOME.ssid, "password": HOME.password})["job"]
+    for _ in range(200):
+        job = call(app, port, "job", {"id": job_id})
+        if job["done"]:
+            break
+        time.sleep(0.05)
+    assert job["error"] is None
+    tree.networks[0] = replace(HOME, channel=11)
+    tree.auto_channel_follow = False
+    job_id = call(app, port, "repair-wifi")["job"]
+    for _ in range(200):
+        job = call(app, port, "job", {"id": job_id})
+        if job["done"]:
+            break
+        time.sleep(0.05)
+    assert job["error"] is None, job["error"]
+    assert job["result"]["result"]["channel"] == 11
+    assert tree.nvram["ApCliChannel"] == "11"
+    assert HOME.password not in json.dumps(job)

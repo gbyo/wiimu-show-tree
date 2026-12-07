@@ -42,7 +42,10 @@ advertisement is visible, the TCP check remains the fallback, including on
 networks that block mDNS. After three consecutive failed checks the light and
 effect selector become unavailable.
 The recovery monitor periodically searches for the existing stable RAOP ID
-and verifies the candidate address is reachable. It does not sweep the
+and verifies the candidate address is reachable. Automatic discovery and
+recovery exclude the shared factory setup address (`10.10.10.254`). A single
+announcement cannot replace the configured host; an address change requires a
+unique, reachable matching LAN advertisement. It does not sweep the
 subnet or select a different ID. An address change reloads the same entry
 and preserves entity IDs and history.
 

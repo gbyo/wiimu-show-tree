@@ -46,6 +46,7 @@ light's more-info dialog and write down what the lights actually do.
 | A19 | Unplug the tree | Entity unavailable within ~3–4 minutes; commands show a clear error | | ☐ |
 | A20 | Plug back in | Becomes available again; commands work after ≤ 2 minutes | | ☐ |
 | A21 | Download diagnostics | No IP address, identifier or name in the file | | ☐ |
+| A22 | Reconnect after a router channel change using Show Tree Connect repair | Same tree and credentials; lights work on LAN; HA retains its existing entry | | ☐ |
 
 ## B. Discovery
 
@@ -58,6 +59,7 @@ light's more-info dialog and write down what the lights actually do.
 | B5 | Reconfigure with the new address manually works | | ☐ |
 | B6 | Compare the 12-hex discovery prefix with the module MAC (`ifconfig` via Show Tree Connect's Support Info). Same? | | ☐ |
 | B7 | Prefix stays the same after a power cycle | | ☐ |
+| B8 | Discover a tree advertising its factory AP and LAN addresses | Factory IP never replaces the LAN IP | | ☐ |
 
 ## C. Wi-Fi setup (Show Tree Connect)
 

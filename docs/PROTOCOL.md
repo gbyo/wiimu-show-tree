@@ -194,9 +194,11 @@ Notes on this sequence:
   setup network briefly, and the app reconnects automatically. **Source:**
   this fallback has been exercised only against the simulator.
 - **Success check.** `iwconfig apcli0` must show an access point. Then
-  `ifconfig apcli0` must show an IPv4 address within 60 s. `route` must also
-  show a default route; the app records whether it does but doesn't require
-  it. Association can take more than a minute after a restart, so the app
+  `ifconfig apcli0` must show a valid IPv4 address with a directly
+  connected subnet route on `apcli0` within 60 s. A default route is optional
+  for isolated networks. If the address or route is missing, the app
+  requests renewal from the existing `udhcpc` client; it does not start a
+  second client. Association can take more than a minute after a restart, so the app
   waits up to 90 s.
 - **Rollback.** If the join fails, the client is disabled and then
   reapplied from the backed-up settings, if the client was enabled before.

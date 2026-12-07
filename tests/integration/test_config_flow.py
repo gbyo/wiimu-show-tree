@@ -24,10 +24,10 @@ from wiimu_simulator import SimTree
 from .conftest import RAOP_ID, RAOP_ID_2, TREE_HOST, TREE_HOST_2
 
 
-def _zc(name: str, host: str = TREE_HOST) -> ZeroconfServiceInfo:
+def _zc(name: str, host: str = TREE_HOST, extra_hosts: tuple[str, ...] = ()) -> ZeroconfServiceInfo:
     return ZeroconfServiceInfo(
         ip_address=ip_address(host),
-        ip_addresses=[ip_address(host)],
+        ip_addresses=[ip_address(address) for address in (host, *extra_hosts)],
         hostname="wiimu.local.",
         name=f"{name}._raop._tcp.local.",
         port=5000,
@@ -361,18 +361,69 @@ async def test_zeroconf_rejects_non_trees(
 
 
 async def test_zeroconf_updates_changed_address(
-    hass: HomeAssistant, entry: MockConfigEntry
+    hass: HomeAssistant, entry: MockConfigEntry, mock_tree_discovery: AsyncMock
 ) -> None:
-    """A known tree seen at a new DHCP address is updated in place."""
+    """A known tree with a verified new LAN address is updated in place."""
     entry.add_to_hass(hass)
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_ZEROCONF},
-        data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host="192.0.2.99"),
-    )
+    mock_tree_discovery.return_value = [_candidate("192.0.2.99"), _candidate("10.10.10.254")]
+    with patch("custom_components.wiimu_tree.recovery.async_tcp_reachable", AsyncMock(return_value=True)):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_ZEROCONF},
+            data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host="192.0.2.99"),
+        )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert entry.data[CONF_HOST] == "192.0.2.99"
+
+
+async def test_setup_ap_advertisement_never_replaces_lan(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF},
+        data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host="10.10.10.254"),
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert entry.data[CONF_HOST] == TREE_HOST
+
+
+async def test_zeroconf_uses_lan_when_setup_ip_is_primary(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF},
+        data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host="10.10.10.254", extra_hosts=(TREE_HOST,)),
+    )
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"]["host"] == TREE_HOST
+
+
+async def test_zeroconf_repairs_entry_previously_moved_to_factory_ip(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_tree_discovery: AsyncMock,
+) -> None:
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={CONF_HOST: "10.10.10.254"})
+    mock_tree_discovery.return_value = [_candidate("10.10.10.254"), _candidate()]
+    with patch("custom_components.wiimu_tree.recovery.async_tcp_reachable", AsyncMock(return_value=True)):
+        await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_ZEROCONF},
+            data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host="10.10.10.254", extra_hosts=(TREE_HOST,)),
+        )
+    assert entry.data[CONF_HOST] == TREE_HOST
+    assert entry.unique_id == RAOP_ID
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+async def test_zeroconf_does_not_replace_working_address_with_unverified_candidate(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_tree_discovery: AsyncMock, ambiguous: bool,
+) -> None:
+    entry.add_to_hass(hass)
+    mock_tree_discovery.return_value = [_candidate(TREE_HOST_2)]
+    if ambiguous:
+        mock_tree_discovery.return_value.append(_candidate(TREE_HOST))
+    with patch("custom_components.wiimu_tree.recovery.async_tcp_reachable", AsyncMock(return_value=ambiguous)):
+        await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_ZEROCONF},
+            data=_zc("0022A1B2C3D4@WiiMu_AP_1A2B", host=TREE_HOST_2),
+        )
+    assert entry.data[CONF_HOST] == TREE_HOST
 
 
 async def test_zeroconf_does_not_claim_another_entries_address(
@@ -466,8 +517,7 @@ async def test_zeroconf_adopts_manual_entry(hass: HomeAssistant) -> None:
 
 async def test_zeroconf_ipv6_only(hass: HomeAssistant) -> None:
     """The tree's UDP service is IPv4 only."""
-    info = _zc("0022A1B2C3D4@WiiMu_AP_1A2B")
-    info.ip_address = ip_address("fe80::1")
+    info = _zc("0022A1B2C3D4@WiiMu_AP_1A2B", host="fe80::1")
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_ZEROCONF}, data=info
     )

@@ -156,6 +156,9 @@ const ERRORS = {
   verify_failed: ["Saved Settings Don’t Match", "The tree reported different settings than were written.", [], RESTORE, "join"],
   lost_connection: ["Connection Lost", "The connection to the tree dropped. If it happened before saving, nothing was changed.",
     ["Make sure this computer is still on the tree’s WiiMu_AP_… network.", "Unplug the tree for ten seconds, then try again."], RETRY_TREE, "tree"],
+  no_saved_network: ["No Saved Network", "The tree does not have a supported saved Wi-Fi configuration. Set it up again.", [], PICK_NET, "network"],
+  command_failed: ["The Tree Couldn’t Apply the Settings", "Try reconnecting to the tree and repairing its Wi-Fi again.", [], RETRY_TREE, "tree"],
+  busy: ["An Operation Is Running", "Wait for the current operation to finish.", [], RETRY_TREE, "tree"],
   network_unsupported: ["Network Not Supported", "", [], PICK_NET, "network"],
   network_not_found: ["Network Not Found", "Scan again and choose the network from the list.", [], PICK_NET, "network"],
   ssid_space: ["Network Name Not Supported", "", ["Use a 2.4 GHz network whose name has only letters, numbers and - _ ."], PICK_NET, "network"],
@@ -268,7 +271,26 @@ async function checkTree(login) {
   if (res.error) { showError(res.error); return; }
   app.info = res.device;
   if (!res.device.compatible) { showError({ code: res.device.problems[0] }); return; }
+  if (res.device.saved_enabled && res.device.saved_ssid) {
+    savedNetwork();
+    return;
+  }
   networks();
+}
+
+function savedNetwork() {
+  screen({
+    step: "network",
+    body: [
+      h("h1", {}, "Repair Wi-Fi Connection"),
+      h("p", { class: "lead" }, "The tree already has a saved network. Repair its connection without entering the Wi-Fi password again."),
+      h("dl", { class: "facts" }, h("dt", {}, "Saved network"), h("dd", {}, app.info.saved_ssid)),
+      h("p", { class: "secondary small" }, "If your router changed channels, the repair scans for the saved network and updates the tree’s channel."),
+    ],
+    left: [h("button", { type: "button", class: "btn inline", onclick: () => networks() }, "Choose a Different Network")],
+    back: { action: connectToTree },
+    next: { label: "Repair Wi-Fi", action: () => join(app.info.saved_ssid, "", true) },
+  });
 }
 
 function login(failed) {
@@ -437,17 +459,17 @@ function taskList() {
   return { el: h("ul", { class: "tasks" }, items), set };
 }
 
-async function join(ssid, password) {
+async function join(ssid, password, repair = false) {
   const tasks = taskList();
   const note = h("p", { class: "task-note", "aria-live": "polite" }, "");
   screen({
     step: "join",
-    body: [h("h1", {}, `Joining “${ssid}”`), h("p", { class: "lead" }, "This can take up to three minutes. Keep the tree plugged in."), tasks.el, note],
+    body: [h("h1", {}, repair ? `Repairing “${ssid}”` : `Joining “${ssid}”`), h("p", { class: "lead" }, "This can take up to three minutes. Keep the tree plugged in."), tasks.el, note],
     back: { action() {}, enabled: false },
     next: { action() {}, enabled: false },
   });
   tasks.set(0);
-  const res = await api("provision", { ssid, password }).catch(() => ({ error: { code: "lost_connection" } }));
+  const res = await (repair ? api("repair-wifi") : api("provision", { ssid, password })).catch(() => ({ error: { code: "lost_connection" } }));
   password = "";
   if (res.error) { showError(res.error); return; }
   let job;
@@ -458,7 +480,14 @@ async function join(ssid, password) {
       note.textContent = ev.code === "reconnecting" || ev.code === "channel" || ev.code === "associating" || ev.code === "rolling_back" ? ev.message : "";
     });
   } catch { showError({ code: "lost_connection" }); return; }
-  if (job.error) { showError(job.error); return; }
+  if (job.error) {
+    if (repair) {
+      const errorText = ["save_failed", "verify_failed"].includes(job.error.code) ? "The updated channel could not be saved or verified. The Wi-Fi credentials were not changed." : (ERRORS[job.error.code]?.[1] || "The tree could not reconnect to its saved network.");
+      screen({ step: "join", body: [h("h1", {}, "Wi-Fi Repair Failed"), h("p", { class: "lead" }, errorText), h("p", {}, "Try again, or set up the network with its current password.")],
+        back: { action: savedNetwork }, next: { label: "Set Up Wi-Fi", action: () => networks() } });
+    } else showError(job.error);
+    return;
+  }
   tasks.set(4);
   app.result = job.result.result;
   await sleep(500);

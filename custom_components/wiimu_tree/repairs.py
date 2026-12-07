@@ -12,9 +12,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 
 from .config_flow import async_test_tree, normalize_host
-from .const import CONF_RAOP_NAME, DOMAIN, WEB_PORT
+from .const import CONF_RAOP_NAME, DOMAIN
 from .discovery import async_discover_trees, async_lookup_raop_identity
-from .protocol import async_tcp_reachable
+from .recovery import async_reconcile_address
 
 
 class ReconnectTreeFlow(RepairsFlow):
@@ -31,19 +31,11 @@ class ReconnectTreeFlow(RepairsFlow):
         if entry is None:
             return self.async_create_entry(data={})
         if entry.unique_id:
-            for host, identity in await async_discover_trees(self.hass):
-                if identity.device_id == entry.unique_id and await async_tcp_reachable(
-                    host, WEB_PORT
+            candidates = await async_discover_trees(self.hass)
+            for host, identity in candidates:
+                if identity.device_id == entry.unique_id and await async_reconcile_address(
+                    self.hass, entry, host, candidates
                 ):
-                    if any(
-                        other.entry_id != entry.entry_id
-                        and other.data.get(CONF_HOST) == host
-                        for other in self.hass.config_entries.async_entries(DOMAIN)
-                    ):
-                        continue
-                    self.hass.config_entries.async_update_entry(
-                        entry, data={**entry.data, CONF_HOST: host}
-                    )
                     return self.async_create_entry(data={})
         return await self.async_step_address()
 

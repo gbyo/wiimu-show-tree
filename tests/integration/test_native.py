@@ -204,3 +204,19 @@ async def test_repair_manual_address(
     assert entry.data[CONF_HOST] == TREE_HOST_2
     assert sims[TREE_HOST_2].lights_on
     assert sims[TREE_HOST].udp_log == []
+
+
+async def test_periodic_recovery_excludes_factory_address(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_recovery_discovery: AsyncMock
+) -> None:
+    entry.add_to_hass(hass)
+    monitor = RecoveryMonitor(hass, entry)
+    identity = RaopIdentity(RAOP_ID, "WiiMu_AP_1A2B", "WiiMu_AP_1A2B")
+    mock_recovery_discovery.return_value = [("10.10.10.254", identity)]
+    with patch("custom_components.wiimu_tree.recovery.async_tcp_reachable", AsyncMock(return_value=True)) as reachable:
+        await monitor.after_probe(False, 3)
+        reachable.assert_not_called()
+        assert entry.data[CONF_HOST] == TREE_HOST
+        mock_recovery_discovery.return_value.append((TREE_HOST_2, identity))
+        await monitor.after_probe(False, 5)
+        assert entry.data[CONF_HOST] == TREE_HOST_2

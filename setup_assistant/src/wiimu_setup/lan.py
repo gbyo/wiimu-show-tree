@@ -18,6 +18,7 @@ LIGHTING_PORT = 48899
 WEB_PORT = 80
 TELNET_PORT = 23
 RAOP_TYPE = "_raop._tcp.local."
+FACTORY_HOST = "10.10.10.254"
 _RAOP_NAME = re.compile(r"^([0-9A-Fa-f]{12})@(.*WiiMu_AP_[0-9A-Za-z]{2,8}.*)$", re.IGNORECASE)
 
 
@@ -128,23 +129,32 @@ async def discover(timeout: float = 4.0) -> list[FoundTree]:
             info = AsyncServiceInfo(RAOP_TYPE, name)
             if not await info.async_request(aiozc.zeroconf, 1500):
                 continue
-            addresses = [
-                a for a in info.parsed_addresses() if _is_ipv4(a)
-            ]
-            if not addresses:
+            address = await select_lan_address(info.parsed_addresses())
+            if address is None:
                 continue
             match = _RAOP_NAME.match(name.removesuffix("." + RAOP_TYPE))
             assert match
             found.append(
-                FoundTree(name=match.group(2), address=addresses[0], device_id=match.group(1).lower())
+                FoundTree(name=match.group(2), address=address, device_id=match.group(1).lower())
             )
     finally:
         await aiozc.async_close()
     return found
 
 
+async def select_lan_address(addresses: list[str]) -> str | None:
+    """Choose a reachable LAN address; the factory IP is never a LAN candidate."""
+    candidates = sorted({address for address in addresses if _is_ipv4(address)})
+    reachable = await asyncio.gather(*(tcp_open(address, WEB_PORT) for address in candidates))
+    return next((address for address, ok in zip(candidates, reachable, strict=True) if ok), None)
+
+
 def _is_ipv4(address: str) -> bool:
     try:
-        return isinstance(ipaddress.ip_address(address), ipaddress.IPv4Address)
+        ip = ipaddress.IPv4Address(address)
     except ValueError:
         return False
+    return not (
+        address == FACTORY_HOST or ip.is_unspecified or ip.is_multicast
+        or ip.is_loopback or ip.is_link_local or ip == ipaddress.IPv4Address("255.255.255.255")
+    )

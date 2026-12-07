@@ -250,6 +250,19 @@ class App:
         job = self.start_job(work)
         return {"job": job.id}
 
+    def api_repair_wifi(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Repair the saved network using the existing credentials."""
+        prov = self._require()
+        if self.busy:
+            raise ProvisionError("busy")
+
+        async def work(job: Job) -> dict[str, Any]:
+            result = await prov.repair_wifi(progress=job.progress)
+            self.last_result = result.as_dict()
+            return {"result": result.as_dict(), "saved": await prov.saved_summary()}
+
+        return {"job": self.start_job(work).id}
+
     def api_job(self, body: dict[str, Any]) -> dict[str, Any]:
         job = self.jobs.get(str(body.get("id")))
         if job is None:

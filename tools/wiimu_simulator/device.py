@@ -61,6 +61,8 @@ class SimTree:
     # The real radio follows the uplink channel; set False to model a driver
     # that needs ``iwpriv ra0 set Channel=N`` first.
     auto_channel_follow: bool = True
+    dhcp_needs_renewal: bool = False
+    missing_subnet_route: bool = False
 
     # Lighting service behaviour.
     udp_drop_first: int = 0
@@ -138,7 +140,7 @@ class SimTree:
                 for writer in list(self._sessions):
                     writer.close()
         self.associated = net
-        if net.dhcp:
+        if net.dhcp and not self.dhcp_needs_renewal:
             await asyncio.sleep(self.dhcp_delay)
             if self.associated is net:
                 self.apcli_ip = f"{net.subnet}.77"
@@ -242,7 +244,17 @@ class SimTree:
         if self.is_show_tree:
             rows.append("  120 admin     1720 S    m1transerver_nietech")
         rows.append("  131 admin     3500 S    telnetd")
+        if self.associated:
+            rows.append("  138 admin     1600 S    udhcpc -i apcli0 -s /sbin/udhcpc_wl.sh")
+
         return "\n".join(rows) + "\n", 0
+
+    def _cmd_kill(self, args, last_rc):
+        if args == ["-USR1", "138"] and self.associated and self.associated.dhcp:
+            self.dhcp_needs_renewal = False
+            self.apcli_ip = f"{self.associated.subnet}.77"
+            return "", 0
+        return "", 1
 
     def _cmd_reboot(self, args, last_rc):
         self._spawn(self.reboot())
@@ -334,7 +346,7 @@ class SimTree:
             "Destination     Gateway         Genmask         Flags Metric Ref    Use Iface",
             "10.10.10.0      *               255.255.255.0   U     0      0        0 br0",
         ]
-        if self.apcli_ip:
+        if self.apcli_ip and not self.missing_subnet_route:
             net = self.apcli_ip.rsplit(".", 1)[0]
             lines.append(
                 f"{net + '.0':<16}*               255.255.255.0   U     0      0        0 apcli0"

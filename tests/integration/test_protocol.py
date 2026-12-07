@@ -204,3 +204,11 @@ def test_parse_raop_non_wiimu(name: str) -> None:
 def test_usable_ipv4(address: str, ok: bool) -> None:
     """Only routable unicast IPv4 addresses are used."""
     assert usable_ipv4(address) is ok
+
+
+def test_factory_address_is_valid_only_for_explicit_connections() -> None:
+    from custom_components.wiimu_tree.discovery import discovery_ipv4
+
+    assert usable_ipv4("10.10.10.254")
+    assert not discovery_ipv4("10.10.10.254")
+    assert discovery_ipv4("192.0.2.10")

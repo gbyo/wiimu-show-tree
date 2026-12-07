@@ -128,6 +128,32 @@ always brings back its earlier behavior.
 The tree's setup network always stays on, so you can run Show Tree Connect
 again at any time to move the tree to another network.
 
+### Repairing Wi-Fi after a router channel change
+
+The older WiiMu radio can remain on the channel saved during setup even
+after the router switches channels. The tree's own setup Wi-Fi may still
+be visible while Home Assistant cannot reach it.
+
+1. Join the tree's `WiiMu_AP_…` network and open Show Tree Connect.
+2. After the compatibility check, choose **Repair Wi-Fi** for the saved
+   network. The app scans for that network, retunes the radio, and reconnects
+   using its stored credentials.
+3. The app checks the associated client, IPv4 address, and connected subnet
+   route before saving the observed channel. If DHCP stalls, it requests
+   renewal from the existing DHCP client.
+4. Return the computer to your normal Wi-Fi and test the lights. If Home
+   Assistant still lists `10.10.10.254`, reconfigure the existing integration
+   with the LAN address instead of deleting it.
+
+If the network name or password changed, choose **Choose a Different Network**
+and enter the current settings. If repair fails before saving, the original settings remain available. A
+power cycle restores them if the runtime rollback cannot complete.
+
+Repair does not modify the firmware or install a background process. Future
+router channel changes may require another repair. The repair workflow has
+been exercised in the simulator; the complete workflow still needs to be
+qualified on a physical tree.
+
 ### Restoring the previous settings
 
 Before changing anything, the app reads the tree's saved Wi-Fi settings.

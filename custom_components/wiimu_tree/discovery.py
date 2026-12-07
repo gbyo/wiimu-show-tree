@@ -27,6 +27,7 @@ from homeassistant.core import HomeAssistant
 _LOGGER = logging.getLogger(__name__)
 
 RAOP_TYPE = "_raop._tcp.local."
+FACTORY_HOST = "10.10.10.254"
 _RAOP_NAME = re.compile(r"^(?P<id>[0-9A-Fa-f]{12})@(?P<name>.+)$")
 _WIIMU_AP = re.compile(r"WiiMu_AP_[0-9A-Za-z]{2,8}", re.IGNORECASE)
 
@@ -83,13 +84,18 @@ def usable_ipv4(address: str) -> bool:
     )
 
 
+def discovery_ipv4(address: str) -> bool:
+    """Only use LAN addresses for discovery, never the shared setup address."""
+    return usable_ipv4(address) and address != FACTORY_HOST
+
+
 async def async_discover_trees(
     hass: HomeAssistant, browse_seconds: float = 3.0
 ) -> list[tuple[str, RaopIdentity]]:
     """Find candidate WiiMu devices without sending lighting commands.
 
     Resolve matching advertisements concurrently to keep setup responsive.
-    Return all usable IPv4 addresses so manual setup can also match identity.
+    Return usable LAN IPv4 addresses, excluding the shared setup address.
     """
     from zeroconf import ServiceStateChange
     from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo
@@ -130,7 +136,7 @@ async def async_discover_trees(
             return [
                 (host, identity)
                 for host in sorted(set(info.parsed_addresses()))
-                if usable_ipv4(host)
+                if discovery_ipv4(host)
             ]
         except Exception:
             _LOGGER.debug("Unable to resolve a WiiMu advertisement", exc_info=True)

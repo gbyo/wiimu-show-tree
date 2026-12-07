@@ -33,6 +33,7 @@ FAST = Timing(
     association=3,
     channel_fallback_after=1,
     dhcp=2,
+    dhcp_renew_after=0.4,
     poll=0.05,
     reconnect=3,
 )
